@@ -42,6 +42,7 @@ def run_benchmark(
 
     result = BenchmarkResult()
     result.total_params = sum(p.numel() for p in model.parameters())
+    result.model_size_bytes = result.total_params * 4
     result.nonzero_params = sum(
         (p != 0).sum().item() for p in model.parameters() if p.requires_grad
     )

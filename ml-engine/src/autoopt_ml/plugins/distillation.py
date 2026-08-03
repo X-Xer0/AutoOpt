@@ -41,19 +41,10 @@ class DistillationPlugin(OptimizerPlugin):
         tokenizer = prepared_state["tokenizer"]
         config = prepared_state["config"] if hasattr(prepared_state["config"], "temperature") else PluginConfig()
 
-        try:
-            from transformers import AutoModelForSequenceClassification
-            student = AutoModelForSequenceClassification.from_pretrained(
-                "distilbert-base-uncased",
-                num_labels=teacher.config.num_labels if hasattr(teacher, "config") else 2,
-                trust_remote_code=False,
-                use_safetensors=True,
-                ignore_mismatched_sizes=True,
-            )
-        except Exception:  # noqa: BLE001
-            from autoopt_ml.loading.model_factory import create_tiny_bert
-            student, _ = create_tiny_bert()
-            student.config.id2label = getattr(teacher, "config", None) and getattr(teacher.config, "id2label", None)
+        from autoopt_ml.loading.model_factory import create_tiny_bert
+        student, _ = create_tiny_bert()
+        if hasattr(teacher, "config"):
+            student.config.id2label = getattr(teacher.config, "id2label", None)
 
         teacher.eval()
         student.train()

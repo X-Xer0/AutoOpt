@@ -58,7 +58,7 @@ class OnnxInt8Plugin(OptimizerPlugin):
                     "attention_mask": {0: "batch_size"},
                     "logits": {0: "batch_size"},
                 },
-                opset_version=14,
+                opset_version=18,
             )
 
             from onnxruntime.quantization import QuantType, quantize_dynamic

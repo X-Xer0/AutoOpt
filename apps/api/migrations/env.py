@@ -1,14 +1,9 @@
 import os
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool, create_engine
-from sqlmodel import SQLModel
 from alembic import context
-
-from autoopt_api.models.model import (
-    Model, Dataset, HardwareProfile, OptimizationJob,
-    CandidateRun, OptimizationStep, Metric, Artifact, Log,
-)
+from sqlalchemy import create_engine
+from sqlmodel import SQLModel
 
 config = context.config
 

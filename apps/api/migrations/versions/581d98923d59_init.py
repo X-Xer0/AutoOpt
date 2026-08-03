@@ -199,3 +199,4 @@ def downgrade() -> None:
     op.drop_table('hardware_profiles')
     op.drop_table('datasets')
     # ### end Alembic commands ###
+# ruff: noqa

@@ -5,15 +5,15 @@ Tests the full path: model creation -> benchmark harness -> BaselinePlugin expor
 Run with: python -m pytest ml-engine/tests/integration/test_baseline_benchmark.py -v
 """
 
+import json
 import os
 import tempfile
-import json
 
-from autoopt_ml.loading.model_factory import create_tiny_bert
 from autoopt_ml.benchmark.harness import run_benchmark
-from autoopt_ml.plugins.baseline import BaselinePlugin
+from autoopt_ml.export.checksums import get_file_size, sha256_file
+from autoopt_ml.loading.model_factory import create_tiny_bert
 from autoopt_ml.plugins.base import PluginConfig
-from autoopt_ml.export.checksums import sha256_file, get_file_size
+from autoopt_ml.plugins.baseline import BaselinePlugin
 
 
 def test_create_tiny_bert():
@@ -133,7 +133,7 @@ def test_full_baseline_pipeline():
         assert "artifacts" in manifest
 
         print(f"\n  Manifest generated with {len(json.dumps(manifest))} chars")
-        print(f"  All checks passed!")
+        print("  All checks passed!")
 
 
 if __name__ == "__main__":

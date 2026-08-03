@@ -29,8 +29,8 @@ def test_pareto_all_equal():
 
 
 def test_recommendation_smallest():
-    from autoopt_ml.planner.recommend import generate_recommendation
     from autoopt_ml.planner.pareto import MetricVector
+    from autoopt_ml.planner.recommend import generate_recommendation
 
     baseline = MetricVector("baseline", quality=0.9, size_mb=100, p95_latency_ms=10, peak_ram_mb=500, throughput=100)
     recommended = MetricVector("rec", quality=0.85, size_mb=50, p95_latency_ms=7, peak_ram_mb=300, throughput=150)
@@ -47,8 +47,8 @@ def test_recommendation_smallest():
 
 
 def test_state_machine_legal_transitions():
-    from autoopt_api.services.state_machine import transition_job, transition_candidate
-    from autoopt_api.models.model import JobStatus, CandidateStatus
+    from autoopt_api.models.model import CandidateStatus, JobStatus
+    from autoopt_api.services.state_machine import transition_candidate, transition_job
 
     assert transition_job(JobStatus.CREATED, JobStatus.VALIDATING) == JobStatus.VALIDATING
     assert transition_candidate(CandidateStatus.QUEUED, CandidateStatus.RUNNING) == CandidateStatus.RUNNING
@@ -56,8 +56,8 @@ def test_state_machine_legal_transitions():
 
 
 def test_state_machine_illegal_transition():
-    from autoopt_api.services.state_machine import transition_job
     from autoopt_api.models.model import JobStatus
+    from autoopt_api.services.state_machine import transition_job
 
     with pytest.raises(ValueError, match="[iI]llegal"):
         transition_job(JobStatus.COMPLETED, JobStatus.RUNNING)
@@ -73,7 +73,7 @@ def test_candidate_generation():
 
 
 def test_dominance():
-    from autoopt_ml.planner.pareto import dominates, MetricVector
+    from autoopt_ml.planner.pareto import MetricVector, dominates
 
     a = MetricVector("a", quality=0.9, size_mb=50, p95_latency_ms=5, peak_ram_mb=300, throughput=200)
     b = MetricVector("b", quality=0.8, size_mb=100, p95_latency_ms=10, peak_ram_mb=500, throughput=100)

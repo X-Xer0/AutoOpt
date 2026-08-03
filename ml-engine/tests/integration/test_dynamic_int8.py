@@ -4,12 +4,12 @@ Phase 3 Integration Test: DynamicInt8Plugin end-to-end
 
 import os
 import tempfile
-import torch
 
-from autoopt_ml.loading.model_factory import create_tiny_bert
+import torch
 from autoopt_ml.benchmark.harness import run_benchmark
-from autoopt_ml.plugins.quant_dynamic_int8 import DynamicInt8Plugin
+from autoopt_ml.loading.model_factory import create_tiny_bert
 from autoopt_ml.plugins.base import PluginConfig
+from autoopt_ml.plugins.quant_dynamic_int8 import DynamicInt8Plugin
 
 
 def test_dynamic_int8_plugin():
