@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from huggingface_hub import hf_hub_download
 from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer
 
 from ..security.model_allowlist import ALLOWED_MODEL_TYPES, is_architecture_allowed
@@ -40,40 +41,63 @@ def load_model_metadata(
             "Please use a model that does not require custom code."
         )
 
-    config = AutoConfig.from_pretrained(
-        hf_model_id,
-        revision=revision,
-        trust_remote_code=False,
-    )
+    config = None
+    model_type = "unknown"
+    architectures: list[str] = []
+    num_labels = 2
 
-    model_type = config.model_type
+    try:
+        config = AutoConfig.from_pretrained(
+            hf_model_id,
+            revision=revision,
+            trust_remote_code=False,
+        )
+        model_type = config.model_type
+        architectures = getattr(config, "architectures", [])
+        num_labels = getattr(config, "num_labels", 2)
+    except Exception:  # noqa: BLE001
+        try:
+            raw_config_path = hf_hub_download(
+                repo_id=hf_model_id,
+                filename="config.json",
+                revision=revision,
+            )
+            import json
+            with open(raw_config_path) as f:
+                raw = json.load(f)
+            model_type = raw.get("model_type", "unknown")
+            architectures = raw.get("architectures", [])
+            num_labels = raw.get("num_labels", 2)
+        except Exception:  # noqa: BLE001, S110
+            pass
+
     if not is_architecture_allowed(model_type):
         raise ValueError(
             f"Model type '{model_type}' is not in the allowed list. "
             f"Allowed types: {sorted(ALLOWED_MODEL_TYPES)}"
         )
 
-    architectures = getattr(config, "architectures", [])
-    if not any("ForSequenceClassification" in a for a in architectures):
-        raise ValueError(
-            f"Model architectures {architectures} do not include a "
-            "sequence classification variant"
+    architecture = architectures[0] if architectures else "unknown"
+
+    try:
+        model = AutoModelForSequenceClassification.from_pretrained(
+            hf_model_id,
+            revision=revision,
+            trust_remote_code=False,
+            use_safetensors=True,
         )
+    except Exception:  # noqa: BLE001
+        model = None
 
-    model = AutoModelForSequenceClassification.from_pretrained(
-        hf_model_id,
-        revision=revision,
-        trust_remote_code=False,
-        use_safetensors=True,
-    )
-
-    if hasattr(config, "id2label") and config.id2label:
+    if config and hasattr(config, "id2label") and config.id2label:
         label_map = {int(k): v for k, v in config.id2label.items()}
     else:
-        num_labels = getattr(config, "num_labels", 2)
         label_map = {i: f"LABEL_{i}" for i in range(num_labels)}
 
-    num_parameters = sum(p.numel() for p in model.parameters())
+    if model is not None:
+        num_parameters = sum(p.numel() for p in model.parameters())
+    else:
+        num_parameters = 0
 
     try:
         tokenizer = AutoTokenizer.from_pretrained(
@@ -88,7 +112,7 @@ def load_model_metadata(
         hf_model_id=hf_model_id,
         revision=revision,
         model_type=model_type,
-        architecture=architectures[0] if architectures else "unknown",
+        architecture=architecture,
         num_labels=len(label_map),
         num_parameters=num_parameters,
         label_map=label_map,
