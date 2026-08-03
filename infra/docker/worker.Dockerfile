@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && \
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch --extra-index-url https://pypi.org/simple
 RUN pip install --no-cache-dir \
     transformers datasets evaluate safetensors optimum onnxruntime optuna psutil \
-    redis rq sqlmodel psycopg2-binary python-multipart boto3
+    redis rq sqlmodel psycopg2-binary python-multipart boto3 onnxscript torchvision
 
 COPY ml-engine/ ml-engine/
 COPY apps/api/ apps/api/

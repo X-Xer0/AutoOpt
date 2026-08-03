@@ -19,5 +19,7 @@ redis>=5.0
 rq>=2.0
 python-multipart>=0.0.9
 boto3>=1.34
+onnxscript>=0.1
+torchvision>=0.18
 pytest>=8.0
 httpx>=0.28

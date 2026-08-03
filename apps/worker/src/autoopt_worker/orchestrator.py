@@ -1,13 +1,13 @@
 """Worker orchestrator - job execution engine called by RQ/Modal"""
 
 import os
+import tempfile
 from datetime import datetime, timezone
 
 
 def execute_job_wrapper(job_id: str, database_url: str | None = None):
     """Wrapper function for RQ. Called by the queue."""
     db_url = database_url or os.environ.get("DATABASE_URL", "sqlite:///./autoopt_dev.db")
-    os.environ.get("ARTIFACT_STORE_PATH", "./artifacts")
 
     import sqlmodel
     from autoopt_api.models.model import (
@@ -68,8 +68,9 @@ def _ensure_plugins():
 
 
 def run_single_candidate(candidate, session):
-    from autoopt_api.models.model import CandidateStatus, Metric
+    from autoopt_api.models.model import Artifact, ArtifactKind, CandidateStatus, Metric
     from autoopt_ml.benchmark.harness import run_benchmark
+    from autoopt_ml.export.checksums import get_file_size, sha256_file
     from autoopt_ml.plugins.base import PluginConfig
 
     candidate.status = CandidateStatus.RUNNING
@@ -84,8 +85,8 @@ def run_single_candidate(candidate, session):
         steps = spec.get("steps", []) if isinstance(spec, dict) else []
 
         plugins = _ensure_plugins()
-
         current_model = model
+
         for step in steps:
             plugin_id = step.get("plugin_id", "baseline") if isinstance(step, dict) else "baseline"
             plugin = plugins.get(plugin_id, plugins["baseline"])
@@ -104,11 +105,41 @@ def run_single_candidate(candidate, session):
             timed_repetitions=10,
         )
 
+        artifact_size_bytes = 0
+        with tempfile.TemporaryDirectory() as export_dir:
+            exported_files = []
+            current_export_model = model
+            for step in steps:
+                plugin_id = step.get("plugin_id", "baseline") if isinstance(step, dict) else "baseline"
+                plugin = plugins.get(plugin_id, plugins["baseline"])
+                config = PluginConfig(max_sequence_length=32)
+                step_dir = os.path.join(export_dir, plugin_id)
+                os.makedirs(step_dir, exist_ok=True)
+                try:
+                    step_files = plugin.export(current_export_model, step_dir)
+                    exported_files.extend(step_files)
+                except Exception:  # noqa: BLE001, S110
+                    pass
+
+            if exported_files:
+                artifact_size_bytes = sum(get_file_size(f) for f in exported_files)
+
+                for fpath in exported_files:
+                    checksum = sha256_file(fpath)
+                    artifact = Artifact(
+                        candidate_id=candidate.id,
+                        kind=ArtifactKind.MODEL_WEIGHTS,
+                        storage_path=fpath,
+                        size_bytes=get_file_size(fpath),
+                        checksum_sha256=checksum,
+                    )
+                    session.add(artifact)
+
         metric = Metric(
             candidate_id=candidate.id,
             task_metric_name="accuracy",
             task_metric_value=0.0,
-            model_size_bytes=0,
+            model_size_bytes=artifact_size_bytes,
             total_params=benchmark.total_params,
             nonzero_params=benchmark.nonzero_params,
             sparsity_pct=benchmark.sparsity_pct,

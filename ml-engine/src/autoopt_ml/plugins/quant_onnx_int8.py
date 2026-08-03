@@ -31,21 +31,19 @@ class OnnxInt8Plugin(OptimizerPlugin):
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         model = prepared_state["model"]
         model.eval()
-        tokenizer = prepared_state["tokenizer"]
-        config = prepared_state["config"]
+        toker = prepared_state["tokenizer"]
+        cfg = prepared_state["config"]
 
         dummy_text = "This is a calibration input for ONNX export."
-        encoded = tokenizer(
+        encoded = toker(
             dummy_text,
             padding="max_length",
             truncation=True,
-            max_length=config.max_sequence_length,
+            max_length=cfg.max_sequence_length,
             return_tensors="pt",
         )
 
-        with tempfile.NamedTemporaryFile(suffix=".onnx", delete=False) as tmp:
-            onnx_path = tmp.name
-
+        onnx_path = tempfile.mktemp(suffix=".onnx")
         try:
             torch.onnx.export(
                 model,
@@ -64,26 +62,26 @@ class OnnxInt8Plugin(OptimizerPlugin):
             from onnxruntime.quantization import QuantType, quantize_dynamic
 
             quantized_path = onnx_path.replace(".onnx", "_int8.onnx")
-            quantize_dynamic(
-                onnx_path,
-                quantized_path,
-                weight_type=QuantType.QInt8,
-            )
+            quantize_dynamic(onnx_path, quantized_path, weight_type=QuantType.QInt8)
 
-            return {"format": "onnx", "path": quantized_path, "original_path": onnx_path}
+            prepared_state["_onnx_quantized_path"] = quantized_path
+            prepared_state["_onnx_original_path"] = onnx_path
+            model._autoopt_onnx_quantized_path = quantized_path
         finally:
             if os.path.exists(onnx_path):
                 os.remove(onnx_path)
 
+        return model
+
     def export(self, result: Any, output_dir: str) -> list[str]:
         os.makedirs(output_dir, exist_ok=True)
         import shutil
-
         files = []
-        if result.get("format") == "onnx":
-            src = result["path"]
+
+        quantized = getattr(result, "_autoopt_onnx_quantized_path", None)
+        if quantized and os.path.exists(quantized):
             dst = os.path.join(output_dir, "model_int8.onnx")
-            shutil.copy(src, dst)
+            shutil.copy(quantized, dst)
             files.append(dst)
 
         return files

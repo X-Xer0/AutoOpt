@@ -1,5 +1,6 @@
 import os
 import tempfile
+import threading
 
 from autoopt_ml.benchmark.system_probe import probe_system
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -353,7 +354,21 @@ async def create_job(body: dict, db: Session = Depends(get_db)):
     except Exception:  # noqa: BLE001
         pass
 
+    threading.Thread(
+        target=_process_job_background,
+        args=(job.id, settings.database_url),
+        daemon=True,
+    ).start()
+
     return job.model_dump()
+
+
+def _process_job_background(job_id: str, database_url: str):
+    try:
+        from autoopt_worker.orchestrator import execute_job_wrapper
+        execute_job_wrapper(job_id, database_url)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @router.get("/jobs")
