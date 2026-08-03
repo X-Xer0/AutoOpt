@@ -24,7 +24,7 @@ export function useSystemCapabilities() {
 }
 
 export function useModels() {
-  return useQuery({ queryKey: ["models"], queryFn: fetchModels });
+  return useQuery({ queryKey: ["models"], queryFn: fetchModels, staleTime: 60_000 });
 }
 
 export function useRegisterModel() {
@@ -36,7 +36,7 @@ export function useRegisterModel() {
 }
 
 export function useDatasets() {
-  return useQuery({ queryKey: ["datasets"], queryFn: fetchDatasets });
+  return useQuery({ queryKey: ["datasets"], queryFn: fetchDatasets, staleTime: 60_000 });
 }
 
 export function useRegisterDataset() {
@@ -48,11 +48,16 @@ export function useRegisterDataset() {
 }
 
 export function useHardwareProfiles() {
-  return useQuery({ queryKey: ["hardware-profiles"], queryFn: fetchHardwareProfiles });
+  return useQuery({ queryKey: ["hardware-profiles"], queryFn: fetchHardwareProfiles, staleTime: 60_000 });
 }
 
 export function useJobs() {
-  return useQuery({ queryKey: ["jobs"], queryFn: fetchJobs, refetchInterval: 10_000 });
+  return useQuery({
+    queryKey: ["jobs"],
+    queryFn: fetchJobs,
+    refetchInterval: 10_000,
+    staleTime: 5_000,
+  });
 }
 
 export function useJob(jobId: string | undefined) {
@@ -60,12 +65,13 @@ export function useJob(jobId: string | undefined) {
     queryKey: ["job", jobId],
     queryFn: () => fetchJob(jobId!),
     enabled: !!jobId,
+    staleTime: 5_000,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (!status || ["COMPLETED", "CANCELLED", "FAILED", "PARTIALLY_COMPLETED"].includes(status)) {
         return false;
       }
-      return 3000;
+      return 3_000;
     },
   });
 }
@@ -74,7 +80,11 @@ export function useCreateJob() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: Record<string, unknown>) => createJob(body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+    onSuccess: (job) => {
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      qc.invalidateQueries({ queryKey: ["system-capabilities"] });
+      qc.invalidateQueries({ queryKey: ["job", job.id] });
+    },
   });
 }
 
@@ -88,7 +98,10 @@ export function useCancelJob() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (jobId: string) => cancelJob(jobId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["jobs"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      qc.invalidateQueries({ queryKey: ["job"] });
+    },
   });
 }
 
@@ -105,28 +118,31 @@ export function useJobMetrics(jobId: string | undefined) {
     queryKey: ["job-metrics", jobId],
     queryFn: () => fetchJobMetrics(jobId!),
     enabled: !!jobId,
+    staleTime: 5_000,
     refetchInterval: (query) => {
       const allDone = query.state.data?.every(
         (m) => !["QUEUED", "RUNNING", "EVALUATING"].includes(m.status)
       );
-      return allDone ? false : 3000;
+      return allDone ? false : 3_000;
     },
   });
 }
 
-export function useJobRecommendation(jobId: string | undefined) {
+export function useJobRecommendation(jobId: string | undefined, enabled: boolean = false) {
   return useQuery({
     queryKey: ["job-recommendation", jobId],
     queryFn: () => fetchJobRecommendation(jobId!),
-    enabled: !!jobId,
+    enabled: !!jobId && enabled,
+    staleTime: 10_000,
   });
 }
 
-export function usePareto(jobId: string | undefined) {
+export function usePareto(jobId: string | undefined, enabled: boolean = false) {
   return useQuery({
     queryKey: ["pareto", jobId],
     queryFn: () => fetchPareto(jobId!),
-    enabled: !!jobId,
+    enabled: !!jobId && enabled,
+    staleTime: 10_000,
   });
 }
 

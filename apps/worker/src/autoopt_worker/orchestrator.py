@@ -1,6 +1,7 @@
 """Worker orchestrator - job execution engine called by RQ/Modal"""
 
 import os
+import shutil
 import tempfile
 from datetime import datetime, timezone
 
@@ -66,6 +67,43 @@ def _ensure_plugins():
     return _PLUGINS
 
 
+def _persist_artifacts(exported_files: list[str], job_id: str, candidate_id: str) -> list[str]:
+    """Copy exported files to persistent location. Returns persistent paths."""
+    persistent = []
+    artifact_store_path = os.environ.get("ARTIFACT_STORE_PATH", "./artifacts")
+    s3_endpoint = os.environ.get("R2_ENDPOINT_URL", "")
+    s3_key = os.environ.get("R2_ACCESS_KEY", "")
+    s3_secret = os.environ.get("R2_SECRET_KEY", "")
+    s3_bucket = os.environ.get("R2_BUCKET", "autoopt-models")
+
+    use_s3 = bool(s3_endpoint and s3_key and s3_bucket)
+
+    for fpath in exported_files:
+        if not os.path.exists(fpath):
+            continue
+        base = os.path.basename(fpath)
+        key = f"jobs/{job_id}/{candidate_id}/{base}"
+
+        if use_s3:
+            import boto3
+            client = boto3.client(
+                "s3",
+                endpoint_url=s3_endpoint,
+                aws_access_key_id=s3_key,
+                aws_secret_access_key=s3_secret,
+            )
+            client.upload_file(fpath, s3_bucket, key)
+            persistent.append(key)
+        else:
+            dest_dir = os.path.join(artifact_store_path, "jobs", job_id, candidate_id)
+            os.makedirs(dest_dir, exist_ok=True)
+            dest = os.path.join(dest_dir, base)
+            shutil.copy2(fpath, dest)
+            persistent.append(dest)
+
+    return persistent
+
+
 def run_single_candidate(candidate, session):
     from autoopt_api.models.model import Artifact, ArtifactKind, CandidateStatus, Metric
     from autoopt_ml.benchmark.harness import run_benchmark
@@ -86,10 +124,9 @@ def run_single_candidate(candidate, session):
 
         current_model = model
         artifact_size_bytes = 0
+        exported_files: list[str] = []
 
         with tempfile.TemporaryDirectory() as export_dir:
-            exported_files = []
-
             if not steps:
                 baseline = plugins.get("baseline")
                 if baseline:
@@ -130,15 +167,20 @@ def run_single_candidate(candidate, session):
                 timed_repetitions=10,
             )
 
-            if exported_files:
-                artifact_size_bytes = sum(get_file_size(f) for f in exported_files)
-                for fpath in exported_files:
+            persistent_paths = _persist_artifacts(exported_files, candidate.job_id, candidate.id)
+            if persistent_paths:
+                artifact_size_bytes = sum(get_file_size(f) for f in persistent_paths)
+                artifact_size_bytes += sum(
+                    get_file_size(f) for f in exported_files if f not in persistent_paths
+                )
+                for stored_path in persistent_paths:
+                    size = get_file_size(stored_path)
                     artifact = Artifact(
                         candidate_id=candidate.id,
                         kind=ArtifactKind.MODEL_WEIGHTS,
-                        storage_path=fpath,
-                        size_bytes=get_file_size(fpath),
-                        checksum_sha256=sha256_file(fpath),
+                        storage_path=stored_path,
+                        size_bytes=size,
+                        checksum_sha256=sha256_file(stored_path),
                     )
                     session.add(artifact)
 
@@ -171,7 +213,12 @@ def run_single_candidate(candidate, session):
 
 
 def _finalize_job(job, session):
-    from autoopt_api.models.model import CandidateRun, CandidateStatus, JobStatus
+    from autoopt_api.models.model import (
+        CandidateRun,
+        CandidateStatus,
+        JobStatus,
+        Metric,
+    )
     from sqlmodel import select
 
     candidates = session.exec(
@@ -195,4 +242,56 @@ def _finalize_job(job, session):
             job.status = JobStatus.FAILED
 
         job.completed_at = datetime.now(timezone.utc)
+
+        if completed_count > 0:
+            try:
+                from autoopt_ml.planner.pareto import (
+                    MetricVector,
+                    compute_pareto_frontier,
+                )
+                from autoopt_ml.planner.recommend import (
+                    generate_recommendation,
+                    rank_candidates,
+                )
+
+                vectors = []
+                baseline_vector = None
+                label_map = {}
+                for c in candidates:
+                    label_map[c.id] = " → ".join(c.plugin_ids) if c.plugin_ids else "Baseline"
+                    if c.status != CandidateStatus.COMPLETED:
+                        continue
+                    m = session.exec(select(Metric).where(Metric.candidate_id == c.id)).first()
+                    if m:
+                        vec = MetricVector(
+                            candidate_id=c.id,
+                            quality=m.task_metric_value or 0,
+                            size_mb=m.model_size_bytes / (1024 * 1024),
+                            p95_latency_ms=m.p95_latency_ms,
+                            peak_ram_mb=m.peak_ram_mb,
+                            throughput=m.throughput_samples_per_sec,
+                        )
+                        vectors.append(vec)
+                        if c.is_baseline:
+                            baseline_vector = vec
+
+                if vectors:
+                    pareto_ids = compute_pareto_frontier(vectors)
+                    obj = job.objective.value if hasattr(job.objective, "value") else str(job.objective)
+                    recommended_id = rank_candidates(pareto_ids, vectors, obj)
+                    if recommended_id:
+                        recommended_vec = next((v for v in vectors if v.candidate_id == recommended_id), None)
+                        if recommended_vec and baseline_vector:
+                            job.recommended_candidate_id = recommended_id
+                            job.recommendation_explanation = generate_recommendation(
+                                recommended_id,
+                                label_map.get(recommended_id, recommended_id[:8]),
+                                baseline_vector,
+                                recommended_vec,
+                                obj,
+                                job.constraints or {},
+                            )
+            except Exception:  # noqa: BLE001, S110
+                pass
+
         session.commit()

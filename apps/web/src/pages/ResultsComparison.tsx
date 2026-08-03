@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom";
-import { useJobMetrics, usePareto, useJobRecommendation, downloadArtifactUrl } from "../hooks/useApi";
+import { useJob, useJobMetrics, usePareto, useJobRecommendation, downloadArtifactUrl } from "../hooks/useApi";
 import {
   ScatterChart,
   Scatter,
@@ -14,9 +14,11 @@ import {
 
 export default function ResultsComparison() {
   const { id } = useParams<{ id: string }>();
+  const job = useJob(id);
   const metrics = useJobMetrics(id);
-  const pareto = usePareto(id);
-  const recommendation = useJobRecommendation(id);
+  const isTerminal = job.data && ["COMPLETED", "PARTIALLY_COMPLETED"].includes(job.data.status);
+  const pareto = usePareto(id, !!isTerminal);
+  const recommendation = useJobRecommendation(id, !!isTerminal);
 
   if (metrics.isLoading) {
     return <div className="text-gray-500">Loading results...</div>;

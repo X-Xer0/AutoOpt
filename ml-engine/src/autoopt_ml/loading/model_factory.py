@@ -1,4 +1,6 @@
-from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
+from transformers.models.bert.configuration_bert import BertConfig
+from transformers.models.bert.modeling_bert import BertForSequenceClassification
+from transformers.models.bert.tokenization_bert import BertTokenizer
 
 
 def create_tiny_bert(

@@ -12,6 +12,7 @@ from ..deps import get_db
 from ..models.model import (
     Artifact,
     CandidateRun,
+    CandidateStatus,
     Dataset,
     DatasetStatus,
     HardwareProfile,
@@ -470,7 +471,7 @@ async def get_pareto(job_id: str, db: Session = Depends(get_db)):
     candidates = db.exec(
         select(CandidateRun).where(
             CandidateRun.job_id == job_id,
-            CandidateRun.status == CandidateRun.status.__class__.COMPLETED,
+            CandidateRun.status == CandidateStatus.COMPLETED,
         )
     ).all()
     vectors = []
@@ -515,7 +516,7 @@ async def retry_candidate(candidate_id: str, db: Session = Depends(get_db)):
         pipeline_spec=original.pipeline_spec,
         plugin_ids=original.plugin_ids,
         is_baseline=original.is_baseline,
-        status=CandidateRun.status.__class__.QUEUED,
+        status=CandidateStatus.QUEUED,
     )
     db.add(new_c)
     db.commit()
