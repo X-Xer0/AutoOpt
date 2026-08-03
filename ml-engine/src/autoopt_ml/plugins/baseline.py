@@ -26,7 +26,10 @@ class BaselinePlugin(OptimizerPlugin):
         model = result
         model.eval()
 
-        state_dict = {k: v.cpu().contiguous() for k, v in model.state_dict().items()}
+        state_dict = {}
+        for k, v in model.state_dict().items():
+            if hasattr(v, "cpu") and hasattr(v, "contiguous"):
+                state_dict[k] = v.cpu().contiguous()
         weights_path = os.path.join(output_dir, "model.safetensors")
         save_file(state_dict, weights_path)
 

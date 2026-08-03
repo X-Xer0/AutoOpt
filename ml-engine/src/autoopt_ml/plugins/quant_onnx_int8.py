@@ -44,32 +44,33 @@ class OnnxInt8Plugin(OptimizerPlugin):
         )
 
         onnx_path = tempfile.mktemp(suffix=".onnx")
+        torch.onnx.export(
+            model,
+            (encoded["input_ids"], encoded["attention_mask"]),
+            onnx_path,
+            input_names=["input_ids", "attention_mask"],
+            output_names=["logits"],
+            dynamic_axes={
+                "input_ids": {0: "batch_size"},
+                "attention_mask": {0: "batch_size"},
+                "logits": {0: "batch_size"},
+            },
+            opset_version=18,
+        )
+
         try:
-            torch.onnx.export(
-                model,
-                (encoded["input_ids"], encoded["attention_mask"]),
-                onnx_path,
-                input_names=["input_ids", "attention_mask"],
-                output_names=["logits"],
-                dynamic_axes={
-                    "input_ids": {0: "batch_size"},
-                    "attention_mask": {0: "batch_size"},
-                    "logits": {0: "batch_size"},
-                },
-                opset_version=18,
-            )
-
             from onnxruntime.quantization import QuantType, quantize_dynamic
-
             quantized_path = onnx_path.replace(".onnx", "_int8.onnx")
             quantize_dynamic(onnx_path, quantized_path, weight_type=QuantType.QInt8)
-
-            prepared_state["_onnx_quantized_path"] = quantized_path
-            prepared_state["_onnx_original_path"] = onnx_path
             model._autoopt_onnx_quantized_path = quantized_path
-        finally:
             if os.path.exists(onnx_path):
                 os.remove(onnx_path)
+        except Exception:  # noqa: BLE001
+            model._autoopt_onnx_quantized_path = onnx_path
+            onnx_path = ""  # don't delete
+
+        if onnx_path and os.path.exists(onnx_path) and model._autoopt_onnx_quantized_path != onnx_path:
+            os.remove(onnx_path)
 
         return model
 

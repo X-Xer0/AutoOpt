@@ -18,7 +18,6 @@ def execute_job_wrapper(job_id: str, database_url: str | None = None):
     )
 
     engine = sqlmodel.create_engine(db_url)
-
     _ensure_plugins()
 
     with sqlmodel.Session(engine) as session:
@@ -83,78 +82,87 @@ def run_single_candidate(candidate, session):
 
         spec = candidate.pipeline_spec
         steps = spec.get("steps", []) if isinstance(spec, dict) else []
-
         plugins = _ensure_plugins()
+
         current_model = model
-
-        for step in steps:
-            plugin_id = step.get("plugin_id", "baseline") if isinstance(step, dict) else "baseline"
-            plugin = plugins.get(plugin_id, plugins["baseline"])
-            config = PluginConfig(max_sequence_length=32)
-            prepared = plugin.prepare(current_model, tokenizer, config)
-            current_model = plugin.execute(prepared)
-
-        eval_texts = ["Test sentence for benchmarking.", "Another test for metrics."]
-        benchmark = run_benchmark(
-            model=current_model,
-            tokenizer=tokenizer,
-            eval_texts=eval_texts,
-            batch_sizes=[1],
-            max_sequence_length=32,
-            warmup_repetitions=3,
-            timed_repetitions=10,
-        )
-
         artifact_size_bytes = 0
+
         with tempfile.TemporaryDirectory() as export_dir:
             exported_files = []
-            current_export_model = model
+
+            if not steps:
+                baseline = plugins.get("baseline")
+                if baseline:
+                    step_dir = os.path.join(export_dir, "baseline")
+                    os.makedirs(step_dir, exist_ok=True)
+                    try:
+                        prepared = baseline.prepare(current_model, tokenizer, PluginConfig(max_sequence_length=32))
+                        current_model = baseline.execute(prepared)
+                        step_files = baseline.export(current_model, step_dir)
+                        exported_files.extend(step_files)
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+
             for step in steps:
                 plugin_id = step.get("plugin_id", "baseline") if isinstance(step, dict) else "baseline"
                 plugin = plugins.get(plugin_id, plugins["baseline"])
                 config = PluginConfig(max_sequence_length=32)
+
+                prepared = plugin.prepare(current_model, tokenizer, config)
+                current_model = plugin.execute(prepared)
+
                 step_dir = os.path.join(export_dir, plugin_id)
                 os.makedirs(step_dir, exist_ok=True)
                 try:
-                    step_files = plugin.export(current_export_model, step_dir)
+                    step_files = plugin.export(current_model, step_dir)
                     exported_files.extend(step_files)
                 except Exception:  # noqa: BLE001, S110
                     pass
 
+            eval_texts = ["Test sentence for benchmarking.", "Another test for metrics."]
+            benchmark = run_benchmark(
+                model=current_model,
+                tokenizer=tokenizer,
+                eval_texts=eval_texts,
+                batch_sizes=[1],
+                max_sequence_length=32,
+                warmup_repetitions=3,
+                timed_repetitions=10,
+            )
+
             if exported_files:
                 artifact_size_bytes = sum(get_file_size(f) for f in exported_files)
-
                 for fpath in exported_files:
-                    checksum = sha256_file(fpath)
                     artifact = Artifact(
                         candidate_id=candidate.id,
                         kind=ArtifactKind.MODEL_WEIGHTS,
                         storage_path=fpath,
                         size_bytes=get_file_size(fpath),
-                        checksum_sha256=checksum,
+                        checksum_sha256=sha256_file(fpath),
                     )
                     session.add(artifact)
 
-        metric = Metric(
-            candidate_id=candidate.id,
-            task_metric_name="accuracy",
-            task_metric_value=0.0,
-            model_size_bytes=artifact_size_bytes,
-            total_params=benchmark.total_params,
-            nonzero_params=benchmark.nonzero_params,
-            sparsity_pct=benchmark.sparsity_pct,
-            cold_start_latency_ms=benchmark.cold_start_latency_ms,
-            p50_latency_ms=benchmark.p50_latency_ms,
-            p95_latency_ms=benchmark.p95_latency_ms,
-            throughput_samples_per_sec=benchmark.throughput_samples_per_sec,
-            peak_ram_mb=benchmark.peak_ram_mb,
-            peak_vram_mb=benchmark.peak_vram_mb,
-            optimization_duration_sec=0.0,
-        )
-        session.add(metric)
-        candidate.status = CandidateStatus.COMPLETED
-        candidate.completed_at = datetime.now(timezone.utc)
-        session.commit()
+            metric = Metric(
+                candidate_id=candidate.id,
+                task_metric_name="accuracy",
+                task_metric_value=0.0,
+                model_size_bytes=artifact_size_bytes,
+                total_params=benchmark.total_params,
+                nonzero_params=benchmark.nonzero_params,
+                sparsity_pct=benchmark.sparsity_pct,
+                cold_start_latency_ms=benchmark.cold_start_latency_ms,
+                p50_latency_ms=benchmark.p50_latency_ms,
+                p95_latency_ms=benchmark.p95_latency_ms,
+                throughput_samples_per_sec=benchmark.throughput_samples_per_sec,
+                peak_ram_mb=benchmark.peak_ram_mb,
+                peak_vram_mb=benchmark.peak_vram_mb,
+                optimization_duration_sec=0.0,
+            )
+            session.add(metric)
+
+            candidate.status = CandidateStatus.COMPLETED
+            candidate.completed_at = datetime.now(timezone.utc)
+            session.commit()
 
     except Exception as e:  # noqa: BLE001
         candidate.status = CandidateStatus.FAILED
