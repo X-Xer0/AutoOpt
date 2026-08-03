@@ -5,9 +5,9 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && \
     rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.13.0+cpu --extra-index-url https://pypi.org/simple
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch --extra-index-url https://pypi.org/simple
 RUN pip install --no-cache-dir \
-    transformers==5.14.1 datasets evaluate safetensors optimum onnxruntime==1.28.0 optuna psutil \
+    transformers==5.14.1 datasets evaluate safetensors optimum onnxruntime optuna psutil \
     redis rq sqlmodel psycopg2-binary python-multipart boto3 onnxscript torchvision
 
 COPY ml-engine/ ml-engine/
