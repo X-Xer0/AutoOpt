@@ -203,6 +203,7 @@ def run_single_candidate(candidate, session):
             session.add(metric)
 
             candidate.status = CandidateStatus.COMPLETED
+            candidate.failure_reason = None
             candidate.completed_at = datetime.now(timezone.utc)
             session.commit()
 
