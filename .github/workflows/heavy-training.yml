@@ -1,0 +1,28 @@
+name: Heavy Training (Manual)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * 0"  # Weekly on Sunday
+
+jobs:
+  heavy-training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install -e ml-engine -e apps/api -e apps/worker
+
+      - name: Run heavy training tests
+        run: |
+          source .venv/bin/activate
+          python infra/scripts/run_smoke_train.py

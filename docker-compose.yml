@@ -1,0 +1,60 @@
+version: "3.8"
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./data/autoopt.db
+      - REDIS_URL=redis://redis:6379/0
+      - ARTIFACT_STORE_PATH=/app/artifacts
+      - HF_HOME=/app/hf_cache
+      - CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost
+    volumes:
+      - artifacts:/app/artifacts
+      - hf_cache:/app/hf_cache
+      - data:/app/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker.Dockerfile
+    environment:
+      - DATABASE_URL=sqlite:///./data/autoopt.db
+      - REDIS_URL=redis://redis:6379/0
+      - ARTIFACT_STORE_PATH=/app/artifacts
+      - HF_HOME=/app/hf_cache
+    volumes:
+      - artifacts:/app/artifacts
+      - hf_cache:/app/hf_cache
+      - data:/app/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+volumes:
+  artifacts:
+  hf_cache:
+  data:

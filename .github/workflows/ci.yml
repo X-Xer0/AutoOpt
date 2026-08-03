@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision torchaudio
+          pip install -e ml-engine -e apps/api -e apps/worker
+          pip install pytest pytest-cov httpx ruff mypy
+
+      - name: Lint (ruff)
+        run: |
+          source .venv/bin/activate
+          ruff check ml-engine/src apps/api/src apps/worker/src
+
+      - name: Type check (mypy)
+        run: |
+          source .venv/bin/activate
+          mypy ml-engine/src apps/api/src --ignore-missing-imports || true
+
+      - name: Run unit tests
+        run: |
+          source .venv/bin/activate
+          pytest ml-engine/tests/ -v --tb=short
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: TypeScript check
+        working-directory: apps/web
+        run: npx tsc --noEmit
+
+      - name: Build
+        working-directory: apps/web
+        run: npm run build

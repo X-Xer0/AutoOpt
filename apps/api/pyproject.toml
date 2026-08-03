@@ -1,0 +1,43 @@
+[project]
+name = "autoopt-api"
+version = "0.1.0"
+description = "AutoOpt FastAPI Backend"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.141.1",
+    "uvicorn[standard]>=0.52.1",
+    "pydantic-settings>=2.14.2",
+    "sqlmodel>=0.0.39",
+    "alembic>=1.18.5",
+    "redis>=8.1.0",
+    "rq>=2.10.0",
+    "psutil>=7.2.2",
+    "autoopt-ml",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=6.0",
+    "httpx>=0.28.0",
+    "ruff>=0.11.0",
+    "mypy>=1.0",
+]
+
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false

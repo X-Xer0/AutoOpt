@@ -1,0 +1,31 @@
+[project]
+name = "autoopt-ml"
+version = "0.1.0"
+description = "AutoOpt ML Engine - framework-agnostic compression and optimization logic"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.13.0",
+    "transformers>=5.14.1",
+    "datasets>=4.4.0",
+    "evaluate>=0.4.3",
+    "safetensors>=0.8.0",
+    "optimum>=2.2.0",
+    "onnxruntime>=1.28.0",
+    "optuna>=4.9.0",
+    "psutil>=7.2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=6.0",
+    "ruff>=0.11.0",
+    "mypy>=1.0",
+]
+
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
