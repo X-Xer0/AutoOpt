@@ -18,3 +18,4 @@ node_modules/
 prompt.txt
 AUTOOPT_EXECUTION_PLAN.md
 logs_*
+.vercel

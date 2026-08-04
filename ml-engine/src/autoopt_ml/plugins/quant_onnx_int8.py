@@ -44,19 +44,24 @@ class OnnxInt8Plugin(OptimizerPlugin):
         )
 
         onnx_path = tempfile.mktemp(suffix=".onnx")
-        torch.onnx.export(
-            model,
-            (encoded["input_ids"], encoded["attention_mask"]),
-            onnx_path,
-            input_names=["input_ids", "attention_mask"],
-            output_names=["logits"],
-            dynamic_axes={
-                "input_ids": {0: "batch_size"},
-                "attention_mask": {0: "batch_size"},
-                "logits": {0: "batch_size"},
-            },
-            opset_version=18,
-        )
+        try:
+            torch.onnx.export(
+                model,
+                (encoded["input_ids"], encoded["attention_mask"]),
+                onnx_path,
+                input_names=["input_ids", "attention_mask"],
+                output_names=["logits"],
+                dynamic_axes={
+                    "input_ids": {0: "batch_size"},
+                    "attention_mask": {0: "batch_size"},
+                    "logits": {0: "batch_size"},
+                },
+                opset_version=18,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"ONNX export failed for plugin 'onnx_int8': {exc}"
+            ) from exc
 
         try:
             from onnxruntime.quantization import QuantType, quantize_dynamic
