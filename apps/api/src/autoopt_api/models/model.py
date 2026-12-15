@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlmodel import JSON, Column, Field, SQLModel
 
@@ -104,8 +104,8 @@ class Model(SQLModel, table=True):
     status: ModelStatus = Field(default=ModelStatus.PENDING_VALIDATION)
     validation_error: str | None = Field(default=None)
     checksum: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     owner_id: str | None = Field(default=None)
 
 
@@ -129,8 +129,8 @@ class Dataset(SQLModel, table=True):
     random_seed: int = Field(default=42)
     status: DatasetStatus = Field(default=DatasetStatus.PENDING_VALIDATION)
     validation_error: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     owner_id: str | None = Field(default=None)
 
 
@@ -145,10 +145,10 @@ class HardwareProfile(SQLModel, table=True):
     has_gpu: bool = Field(default=False)
     gpu_model: str | None = Field(default=None)
     vram_mb: int | None = Field(default=None)
-    detected_at: datetime = Field(default_factory=datetime.utcnow)
+    detected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     is_auto_detected: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     owner_id: str | None = Field(default=None)
 
 
@@ -171,8 +171,8 @@ class OptimizationJob(SQLModel, table=True):
     started_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
     autoopt_git_commit: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     owner_id: str | None = Field(default=None)
 
 
@@ -190,8 +190,8 @@ class CandidateRun(SQLModel, table=True):
     optuna_trial_number: int | None = Field(default=None)
     started_at: datetime | None = Field(default=None)
     completed_at: datetime | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class OptimizationStep(SQLModel, table=True):
@@ -203,7 +203,7 @@ class OptimizationStep(SQLModel, table=True):
     sequence_index: int = Field(default=0)
     progress_pct: float | None = Field(default=None)
     message: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class Metric(SQLModel, table=True):
@@ -229,7 +229,7 @@ class Metric(SQLModel, table=True):
     runtime_backend: str = Field(default="torch-cpu")
     optimization_duration_sec: float = Field(default=0.0)
     training_duration_sec: float | None = Field(default=None)
-    measured_at: datetime = Field(default_factory=datetime.utcnow)
+    measured_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class Artifact(SQLModel, table=True):
@@ -241,7 +241,7 @@ class Artifact(SQLModel, table=True):
     storage_path: str = Field(default="")
     size_bytes: int = Field(default=0)
     checksum_sha256: str = Field(default="")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class Log(SQLModel, table=True):
@@ -254,4 +254,4 @@ class Log(SQLModel, table=True):
     severity: Severity = Field(default=Severity.INFO)
     message: str = Field(default="")
     worker_identity: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC), index=True)

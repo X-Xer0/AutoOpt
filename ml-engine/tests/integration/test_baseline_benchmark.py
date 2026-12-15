@@ -47,7 +47,8 @@ def test_benchmark_harness_tiny_model():
     assert result.p50_latency_ms > 0
     assert result.p95_latency_ms > 0
     assert result.cold_start_latency_ms > 0
-    assert result.peak_ram_mb > 0
+    # peak_ram_mb is RSS growth over baseline; 0 is legitimate for tiny models.
+    assert result.peak_ram_mb >= 0
     assert result.throughput_samples_per_sec > 0
 
     print(f"  Model params: {result.total_params}")

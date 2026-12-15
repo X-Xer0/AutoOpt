@@ -11,6 +11,8 @@ export default function Registry() {
 
   const [newModel, setNewModel] = useState("");
   const [newDataset, setNewDataset] = useState("");
+  const [datasetTextColumn, setDatasetTextColumn] = useState("sentence");
+  const [datasetLabelColumn, setDatasetLabelColumn] = useState("label");
   const [msg, setMsg] = useState("");
 
   const [uploadName, setUploadName] = useState("");
@@ -29,7 +31,7 @@ export default function Registry() {
     if (!newDataset) return;
     try {
       setMsg("");
-      await registerDataset.mutateAsync({ name: newDataset.split("/").pop() || newDataset, hf_dataset_id: newDataset, text_column: "sentence", label_column: "label", max_sequence_length: 128 });
+      await registerDataset.mutateAsync({ name: newDataset.split("/").pop() || newDataset, hf_dataset_id: newDataset, text_column: datasetTextColumn || "sentence", label_column: datasetLabelColumn || "label", max_sequence_length: 128 });
       setMsg(`"${newDataset}" registered!`); setNewDataset("");
     } catch (e: unknown) { setMsg(e instanceof Error ? e.message : "Error"); }
   };
@@ -138,11 +140,14 @@ export default function Registry() {
         <div className="bg-white rounded-lg shadow p-4">
           <h2 className="font-semibold mb-3">Register Dataset</h2>
           <div className="flex gap-2 mb-4">
-            <input type="text" value={newDataset} onChange={(e) => setNewDataset(e.target.value)} placeholder="e.g. glue (SST-2)" className="flex-1 border rounded px-3 py-2 text-sm" />
+            <input type="text" value={newDataset} onChange={(e) => setNewDataset(e.target.value)} placeholder="e.g. glue (SST-2)" className="flex-1 border rounded px-3 py-2 text-sm" aria-label="Dataset ID" />
+            <input type="text" value={datasetTextColumn} onChange={(e) => setDatasetTextColumn(e.target.value)} placeholder="text column" className="w-36 border rounded px-3 py-2 text-sm" aria-label="Text column" />
+            <input type="text" value={datasetLabelColumn} onChange={(e) => setDatasetLabelColumn(e.target.value)} placeholder="label column" className="w-36 border rounded px-3 py-2 text-sm" aria-label="Label column" />
             <button onClick={handleRegisterDataset} disabled={registerDataset.isPending} className="px-4 py-2 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 disabled:opacity-50">
               {registerDataset.isPending ? "..." : "Register"}
             </button>
           </div>
+          <p className="text-xs text-gray-500 mb-4">Text/label column names must match the dataset schema (validated when a job runs).</p>
           <h3 className="font-semibold text-sm mb-2">Registered Datasets ({datasets.data?.length || 0})</h3>
           {datasets.isLoading && <p className="text-gray-500 text-sm">Loading...</p>}
           {datasets.data && datasets.data.length === 0 && <p className="text-gray-500 text-sm">No datasets registered yet.</p>}

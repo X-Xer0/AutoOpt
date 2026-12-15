@@ -120,8 +120,10 @@ export function useJobMetrics(jobId: string | undefined) {
     enabled: !!jobId,
     staleTime: 5_000,
     refetchInterval: (query) => {
-      const allDone = query.state.data?.every(
-        (m) => !["QUEUED", "RUNNING", "EVALUATING"].includes(m.status)
+      const data = query.state.data;
+      if (!data || data.length === 0) return 3_000;
+      const allDone = data.every(
+        (m) => !["QUEUED", "RUNNING", "EVALUATING", "EXPORTING"].includes(m.status)
       );
       return allDone ? false : 3_000;
     },

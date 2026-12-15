@@ -1,7 +1,12 @@
-const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
+const API_BASE = (import.meta.env.VITE_API_URL || "/api/v1").replace(/\/$/, "");
+const API_KEY = import.meta.env.VITE_API_KEY as string | undefined;
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return API_KEY ? { ...extra, "X-API-Key": API_KEY } : extra;
+}
 
 export async function apiGet<T = unknown>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `HTTP ${res.status}`);
@@ -13,7 +18,7 @@ export async function apiGet<T = unknown>(path: string): Promise<T> {
 export async function apiPost<T = unknown>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -25,7 +30,7 @@ export async function apiPost<T = unknown>(path: string, body?: unknown): Promis
 }
 
 export async function apiDelete(path: string): Promise<void> {
-  const res = await fetch(`${API_BASE}${path}`, { method: "DELETE" });
+  const res = await fetch(`${API_BASE}${path}`, { method: "DELETE", headers: authHeaders() });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `HTTP ${res.status}`);
@@ -114,6 +119,7 @@ export interface CandidateMetric {
 }
 
 export interface MetricData {
+  task_metric_name?: string;
   task_metric_value: number;
   model_size_bytes: number;
   total_params: number;
@@ -164,37 +170,37 @@ export async function fetchJobs() {
 }
 
 export async function fetchJob(jobId: string) {
-  return apiGet<JobInfo>(`/jobs/${jobId}`);
+  return apiGet<JobInfo>(`/jobs/${encodeURIComponent(jobId)}`);
 }
 
 export async function cancelJob(jobId: string) {
-  return apiPost(`/jobs/${jobId}/cancel`);
+  return apiPost(`/jobs/${encodeURIComponent(jobId)}/cancel`);
 }
 
 export async function deleteJob(jobId: string) {
-  return apiDelete(`/jobs/${jobId}`);
+  return apiDelete(`/jobs/${encodeURIComponent(jobId)}`);
 }
 
 export async function fetchJobMetrics(jobId: string) {
-  return apiGet<CandidateMetric[]>(`/jobs/${jobId}/metrics`);
+  return apiGet<CandidateMetric[]>(`/jobs/${encodeURIComponent(jobId)}/metrics`);
 }
 
 export async function fetchJobRecommendation(jobId: string) {
   return apiGet<{ recommended_candidate_id: string; explanation: string }>(
-    `/jobs/${jobId}/recommendation`
+    `/jobs/${encodeURIComponent(jobId)}/recommendation`
   );
 }
 
 export async function fetchPareto(jobId: string) {
-  return apiGet<{ pareto_candidate_ids: string[] }>(`/jobs/${jobId}/pareto`);
+  return apiGet<{ pareto_candidate_ids: string[] }>(`/jobs/${encodeURIComponent(jobId)}/pareto`);
 }
 
 export async function fetchCandidateManifest(candidateId: string) {
-  return apiGet(`/candidates/${candidateId}/manifest`);
+  return apiGet(`/candidates/${encodeURIComponent(candidateId)}/manifest`);
 }
 
 export async function retryCandidate(candidateId: string) {
-  return apiPost(`/candidates/${candidateId}/retry`);
+  return apiPost(`/candidates/${encodeURIComponent(candidateId)}/retry`);
 }
 
 export async function uploadModel(
@@ -212,6 +218,7 @@ export async function uploadModel(
   const res = await fetch(`${API_BASE}/models/upload`, {
     method: "POST",
     body: formData,
+    headers: authHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -221,5 +228,5 @@ export async function uploadModel(
 }
 
 export function downloadArtifactUrl(candidateId: string): string {
-  return `${API_BASE}/artifacts/download/${candidateId}`;
+  return `${API_BASE}/artifacts/download/${encodeURIComponent(candidateId)}`;
 }

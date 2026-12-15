@@ -25,11 +25,20 @@ class ArtifactBackend(Protocol):
 
 class LocalFSBackend:
     def __init__(self, base_path: str):
-        self.base_path = Path(base_path)
+        self.base_path = Path(base_path).resolve()
         self.base_path.mkdir(parents=True, exist_ok=True)
 
+    def _resolve(self, key: str) -> Path:
+        """Resolve a key inside the base dir or raise (traversal-proof)."""
+        if not key or Path(key).is_absolute():
+            raise ValueError(f"Invalid artifact key: {key!r}")
+        resolved = (self.base_path / key).resolve()
+        if not resolved.is_relative_to(self.base_path):
+            raise ValueError(f"Path traversal detected: {key}")
+        return resolved
+
     def store(self, source_path: str, destination_key: str) -> str:
-        dest = self.base_path / destination_key
+        dest = self._resolve(destination_key)
         dest.parent.mkdir(parents=True, exist_ok=True)
         if os.path.isdir(source_path):
             if dest.exists():
@@ -40,11 +49,7 @@ class LocalFSBackend:
         return str(dest)
 
     def retrieve_path(self, key: str) -> str:
-        resolved = self.base_path / key
-        resolved = resolved.resolve()
-        if not str(resolved).startswith(str(self.base_path.resolve())):
-            raise ValueError(f"Path traversal detected: {key}")
-        return str(resolved)
+        return str(self._resolve(key))
 
     def retrieve_bytes(self, key: str) -> bytes:
         path = self.retrieve_path(key)
@@ -52,7 +57,7 @@ class LocalFSBackend:
             return f.read()
 
     def delete(self, key: str) -> None:
-        path = self.base_path / key
+        path = self._resolve(key)
         if path.exists():
             if path.is_dir():
                 shutil.rmtree(path)
@@ -60,7 +65,7 @@ class LocalFSBackend:
                 path.unlink()
 
     def exists(self, key: str) -> bool:
-        return (self.base_path / key).exists()
+        return self._resolve(key).exists()
 
     def generate_download_url(self, key: str, expires_in: int = 3600) -> str:
         return key
@@ -86,14 +91,17 @@ class S3Backend:
     @property
     def client(self):
         if self._client is None:
-            import boto3
-            self._client = boto3.client(
-                "s3",
-                endpoint_url=self.endpoint_url,
-                aws_access_key_id=self.access_key,
-                aws_secret_access_key=self.secret_key,
-                region_name=self.region,
-            )
+            with self._lock:
+                if self._client is None:
+                    import boto3
+
+                    self._client = boto3.client(
+                        "s3",
+                        endpoint_url=self.endpoint_url,
+                        aws_access_key_id=self.access_key,
+                        aws_secret_access_key=self.secret_key,
+                        region_name=self.region,
+                    )
         return self._client
 
     def store(self, source_path: str, destination_key: str) -> str:
@@ -101,7 +109,7 @@ class S3Backend:
             for root, _, files in os.walk(source_path):
                 for fname in files:
                     fpath = os.path.join(root, fname)
-                    rel = os.path.relpath(fpath, source_path)
+                    rel = Path(os.path.relpath(fpath, source_path)).as_posix()
                     self.client.upload_file(
                         fpath, self.bucket, f"{destination_key}/{rel}"
                     )

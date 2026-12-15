@@ -8,7 +8,7 @@ JOB_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
     JobStatus.BASELINE_BENCHMARKING: {JobStatus.PLANNING, JobStatus.FAILED},
     JobStatus.PLANNING: {JobStatus.QUEUED, JobStatus.FAILED},
     JobStatus.QUEUED: {JobStatus.RUNNING, JobStatus.CANCELLING},
-    JobStatus.RUNNING: {JobStatus.EVALUATING, JobStatus.PARTIALLY_COMPLETED, JobStatus.FAILED, JobStatus.CANCELLING},  # noqa: E501
+    JobStatus.RUNNING: {JobStatus.EVALUATING, JobStatus.EXPORTING, JobStatus.COMPLETED, JobStatus.PARTIALLY_COMPLETED, JobStatus.FAILED, JobStatus.CANCELLING},  # noqa: E501
     JobStatus.EVALUATING: {JobStatus.EXPORTING, JobStatus.PARTIALLY_COMPLETED, JobStatus.FAILED, JobStatus.CANCELLING},  # noqa: E501
     JobStatus.EXPORTING: {JobStatus.COMPLETED, JobStatus.PARTIALLY_COMPLETED, JobStatus.FAILED, JobStatus.CANCELLING},  # noqa: E501
     JobStatus.COMPLETED: set(),
@@ -20,7 +20,7 @@ JOB_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
 
 CANDIDATE_TRANSITIONS: dict[CandidateStatus, set[CandidateStatus]] = {
     CandidateStatus.QUEUED: {CandidateStatus.RUNNING, CandidateStatus.FAILED, CandidateStatus.CANCELLED},  # noqa: E501
-    CandidateStatus.RUNNING: {CandidateStatus.EVALUATING, CandidateStatus.FAILED, CandidateStatus.CANCELLED},  # noqa: E501
+    CandidateStatus.RUNNING: {CandidateStatus.EVALUATING, CandidateStatus.EXPORTING, CandidateStatus.COMPLETED, CandidateStatus.FAILED, CandidateStatus.CANCELLED},  # noqa: E501
     CandidateStatus.EVALUATING: {CandidateStatus.EXPORTING, CandidateStatus.FAILED_CONSTRAINT, CandidateStatus.FAILED, CandidateStatus.CANCELLED},  # noqa: E501
     CandidateStatus.EXPORTING: {CandidateStatus.COMPLETED, CandidateStatus.FAILED, CandidateStatus.CANCELLED},  # noqa: E501
     CandidateStatus.COMPLETED: set(),

@@ -31,7 +31,7 @@ export default function JobDetails() {
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold">Job Details</h1>
         <div className="flex gap-2">
-          {isTerminal && job.data?.status !== "FAILED" && (
+          {job.data && ["COMPLETED", "PARTIALLY_COMPLETED"].includes(job.data.status) && (
             <Link
               to={`/jobs/${id}/results`}
               className="px-4 py-2 bg-green-600 text-white rounded text-sm hover:bg-green-700"
@@ -39,7 +39,7 @@ export default function JobDetails() {
               View Results
             </Link>
           )}
-          {!isTerminal && (
+          {job.data && !isTerminal && (
             <button
               onClick={() => cancel.mutate(id!)}
               disabled={cancel.isPending}
@@ -75,7 +75,7 @@ export default function JobDetails() {
             />
           </div>
 
-          {!isTerminal && (
+          {job.data && !isTerminal && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
               <div className="flex items-center gap-2">
                 <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-600 border-t-transparent" />
@@ -86,9 +86,23 @@ export default function JobDetails() {
               <div className="mt-2 bg-blue-200 rounded-full h-1.5 w-full">
                 <div
                   className="bg-blue-600 rounded-full h-1.5 transition-all duration-500"
-                  style={{ width: job.data.status === "COMPLETED" ? "100%" : "60%" }}
+                  style={{ width: `${(() => {
+                    const cands = job.data.candidates ?? [];
+                    if (!cands.length) return 0;
+                    const done = cands.filter((c: { status: string }) =>
+                      ["COMPLETED", "FAILED", "CANCELLED", "FAILED_CONSTRAINT"].includes(c.status)
+                    ).length;
+                    return Math.round((done / cands.length) * 100);
+                  })()}%` }}
                 />
               </div>
+              <p className="text-xs text-blue-700 mt-1">
+                {(job.data.candidates ?? []).filter((c: { status: string }) =>
+                  ["COMPLETED", "FAILED", "CANCELLED", "FAILED_CONSTRAINT"].includes(c.status)
+                ).length}
+                {" / "}
+                {(job.data.candidates ?? []).length} candidates finished
+              </p>
             </div>
           )}
 

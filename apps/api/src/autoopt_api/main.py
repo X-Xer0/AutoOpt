@@ -1,7 +1,8 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .db import init_db
+from .deps import get_current_user
 from .routers.system import router as api_router
 
 
@@ -13,15 +14,20 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
 
+    from .config import settings as _settings
+
+    _origins = _settings.cors_origins
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_origins=_origins,
+        allow_credentials="*" not in _origins,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "X-API-Key"],
     )
 
-    app.include_router(api_router, prefix="/api/v1")
+    app.include_router(
+        api_router, prefix="/api/v1", dependencies=[Depends(get_current_user)]
+    )
 
     @app.on_event("startup")
     def on_startup():

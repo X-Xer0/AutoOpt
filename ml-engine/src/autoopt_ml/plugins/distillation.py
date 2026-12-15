@@ -1,10 +1,10 @@
-import os
+import random
 from typing import Any
 
 import torch
 from torch import nn, optim
 
-from .base import OptimizerPlugin, PluginConfig
+from .base import OptimizerPlugin, PluginConfig, save_model_safetensors
 
 
 def distillation_loss(
@@ -15,11 +15,11 @@ def distillation_loss(
     alpha: float = 0.5,
 ) -> torch.Tensor:
     ce_loss = nn.CrossEntropyLoss()(logits_student, labels)
-
     soft_student = nn.functional.log_softmax(logits_student / temperature, dim=-1)
     soft_teacher = nn.functional.softmax(logits_teacher / temperature, dim=-1)
-    kl_loss = nn.KLDivLoss(reduction="batchmean")(soft_student, soft_teacher) * (temperature ** 2)
-
+    kl_loss = nn.KLDivLoss(reduction="batchmean")(soft_student, soft_teacher) * (
+        temperature**2
+    )
     return alpha * ce_loss + (1 - alpha) * kl_loss
 
 
@@ -39,66 +39,87 @@ class DistillationPlugin(OptimizerPlugin):
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         teacher = prepared_state["teacher_model"]
         tokenizer = prepared_state["tokenizer"]
-        config = prepared_state["config"] if hasattr(prepared_state["config"], "temperature") else PluginConfig()
+        config: PluginConfig = prepared_state["config"]
 
-        from autoopt_ml.loading.model_factory import create_tiny_bert
-        student, _ = create_tiny_bert()
-        if hasattr(teacher, "config"):
-            student.config.id2label = getattr(teacher.config, "id2label", None)
+        texts = config.train_texts
+        labels_list = config.train_labels
+        if not texts or not labels_list or len(texts) != len(labels_list):
+            raise RuntimeError(
+                "distillation requires real training data: pass "
+                "PluginConfig(train_texts=..., train_labels=...) (the "
+                "orchestrator loads them from the job's dataset). "
+                "Refusing to train on placeholder data."
+            )
 
+        if config.student_hf_id:
+            from transformers import AutoModelForSequenceClassification
+
+            student = AutoModelForSequenceClassification.from_pretrained(
+                config.student_hf_id,
+                trust_remote_code=False,
+                use_safetensors=True,
+            )
+        else:
+            from autoopt_ml.loading.model_factory import create_tiny_bert
+
+            student, _ = create_tiny_bert(num_labels=teacher.config.num_labels)
+
+        if student.config.vocab_size != teacher.config.vocab_size:
+            raise RuntimeError(
+                "distillation: student/teacher vocab mismatch "
+                f"({student.config.vocab_size} vs {teacher.config.vocab_size})"
+            )
+        if student.config.num_labels != teacher.config.num_labels:
+            raise RuntimeError(
+                "distillation: student/teacher num_labels mismatch "
+                f"({student.config.num_labels} vs {teacher.config.num_labels})"
+            )
+        student.config.id2label = getattr(teacher.config, "id2label", None)
+
+        torch.manual_seed(config.random_seed)
+        random.seed(config.random_seed)
         teacher.eval()
         student.train()
+        optimizer = optim.AdamW(student.parameters(), lr=config.learning_rate)
 
-        optimizer = optim.AdamW(student.parameters(), lr=2e-5)
-        temperature = getattr(config, "temperature", 4.0) if hasattr(config, "temperature") else 4.0
-        alpha = getattr(config, "alpha", 0.5) if hasattr(config, "alpha") else 0.5
+        samples = list(zip(texts, labels_list, strict=True))
+        if config.max_train_samples:
+            samples = samples[: config.max_train_samples]
 
-        dummy_texts = ["train sample one", "train sample two", "train sample three"]
-        encoded = tokenizer(
-            dummy_texts,
-            padding="max_length",
-            truncation=True,
-            max_length=32,
-            return_tensors="pt",
-        )
-
-        teacher.to("cpu")
-        labels = torch.randint(0, 2, (encoded["input_ids"].size(0),))
-        for epoch in range(1):
-            optimizer.zero_grad()
-            with torch.no_grad():
-                teacher_out = teacher(encoded["input_ids"], attention_mask=encoded["attention_mask"])
-            student_out = student(encoded["input_ids"], attention_mask=encoded["attention_mask"])
-            loss = distillation_loss(
-                student_out.logits,
-                teacher_out.logits,
-                labels,
-                temperature=temperature,
-                alpha=alpha,
-            )
-            loss.backward()
-            optimizer.step()
+        for epoch in range(max(1, config.num_epochs)):
+            random.shuffle(samples)
+            for start in range(0, len(samples), config.batch_size):
+                batch = samples[start : start + config.batch_size]
+                batch_texts = [t for t, _ in batch]
+                batch_labels = [y for _, y in batch]
+                encoded = tokenizer(
+                    batch_texts,
+                    padding="max_length",
+                    truncation=True,
+                    max_length=config.max_sequence_length,
+                    return_tensors="pt",
+                )
+                labels = torch.tensor(batch_labels, dtype=torch.long)
+                optimizer.zero_grad()
+                with torch.no_grad():
+                    teacher_out = teacher(
+                        encoded["input_ids"], attention_mask=encoded["attention_mask"]
+                    )
+                student_out = student(
+                    encoded["input_ids"], attention_mask=encoded["attention_mask"]
+                )
+                loss = distillation_loss(
+                    student_out.logits,
+                    teacher_out.logits,
+                    labels,
+                    temperature=config.temperature,
+                    alpha=config.alpha,
+                )
+                loss.backward()
+                optimizer.step()
 
         student.eval()
         return student
 
     def export(self, result: Any, output_dir: str) -> list[str]:
-        os.makedirs(output_dir, exist_ok=True)
-        model = result
-
-        state_dict = {}
-        for k, v in model.state_dict().items():
-            if hasattr(v, "cpu") and hasattr(v, "contiguous"):
-                state_dict[k] = v.cpu().contiguous()
-            else:
-                state_dict[k] = v
-
-        weights_path = os.path.join(output_dir, "model.safetensors")
-        from safetensors.torch import save_file
-        tensor_dict = {k: v for k, v in state_dict.items() if hasattr(v, "shape")}
-        save_file(tensor_dict, weights_path)
-
-        if hasattr(model, "config"):
-            model.config.save_pretrained(output_dir)
-
-        return [weights_path]
+        return save_model_safetensors(result, output_dir)

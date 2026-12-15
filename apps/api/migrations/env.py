@@ -5,6 +5,8 @@ from alembic import context
 from sqlalchemy import create_engine
 from sqlmodel import SQLModel
 
+import autoopt_api.models.model  # noqa: F401  (register tables in metadata)
+
 config = context.config
 
 if config.config_file_name is not None:

@@ -12,50 +12,62 @@ def load_classification_dataset(
     sampling_limit: int | None = None,
     random_seed: int = 42,
 ) -> dict[str, Any]:
+    """Load an HF classification dataset.
+
+    Raises RuntimeError (chaining the original error) when the dataset
+    cannot be loaded or lacks the requested columns. Never substitutes
+    synthetic data: silently evaluating on fabricated rows would corrupt
+    every downstream quality number.
+    """
     try:
         if config:
             ds = load_dataset(dataset_id, config, trust_remote_code=False)
         else:
             ds = load_dataset(dataset_id, trust_remote_code=False)
-    except Exception:  # noqa: BLE001
-        synthetic_data = {
-            "train": [
-                {"text": f"Sample text {i}", "label": i % 2}
-                for i in range(100)
-            ],
-            "validation": [
-                {"text": f"Validation text {i}", "label": i % 2}
-                for i in range(50)
-            ],
-        }
-        from datasets import Dataset
-        ds = {
-            "train": Dataset.from_list(synthetic_data["train"]),
-            "validation": Dataset.from_list(synthetic_data["validation"]),
-        }
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to load dataset {dataset_id!r} (config={config!r}): {exc}"
+        ) from exc
 
-    splits = {}
+    if not hasattr(ds, "items"):
+        raise RuntimeError(
+            f"Dataset {dataset_id!r} did not return named splits; "
+            "a train/eval split mapping is required"
+        )
+
+    splits: dict[str, Any] = {}
     for split_name, split_data in ds.items():
-        if sampling_limit and split_name in ("train",):
+        # Validate columns on a sample row when the split is non-empty.
+        if len(split_data) > 0:
+            sample = split_data[0]
+            missing = [c for c in (text_column, label_column) if c not in sample]
+            if missing:
+                raise RuntimeError(
+                    f"Dataset {dataset_id!r} split {split_name!r} is missing "
+                    f"columns {missing} (available: {sorted(sample.keys())}); "
+                    f"pass text_column/label_column matching the dataset"
+                )
+        if sampling_limit:
             split_data = split_data.shuffle(seed=random_seed).select(
                 range(min(sampling_limit, len(split_data)))
             )
-        splits[split_name] = {
-            "num_rows": len(split_data),
-            "data": split_data,
-        }
+        splits[split_name] = {"num_rows": len(split_data), "data": split_data}
 
     has_train = "train" in splits and splits["train"]["num_rows"] > 0
-    has_eval = "validation" in splits or "test" in splits
-
-    eval_split_name = "validation" if "validation" in splits else "test"
+    if "validation" in splits and splits["validation"]["num_rows"] > 0:
+        eval_split_name = "validation"
+    elif "test" in splits and splits["test"]["num_rows"] > 0:
+        eval_split_name = "test"
+    else:
+        eval_split_name = None
 
     return {
         "splits": splits,
         "has_train": has_train,
-        "has_eval": has_eval,
+        "has_eval": eval_split_name is not None,
         "eval_split_name": eval_split_name,
         "text_column": text_column,
         "label_column": label_column,
         "max_sequence_length": max_sequence_length,
+        "is_synthetic": False,
     }

@@ -4,7 +4,7 @@ from typing import Any
 
 
 def probe_system() -> dict[str, Any]:
-    result = {
+    result: dict[str, Any] = {
         "os": platform.system(),
         "os_version": platform.release(),
         "python_version": platform.python_version(),

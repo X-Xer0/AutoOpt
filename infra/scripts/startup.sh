@@ -4,34 +4,11 @@ set -e
 cd /app/apps/api
 echo "=== AutoOpt: Running migrations ==="
 
-if echo "$DATABASE_URL" | grep -q "postgresql"; then
-    python3 -c "
-import os
-from sqlalchemy import create_engine, text
-db_url = os.environ['DATABASE_URL']
-eng = create_engine(db_url)
-with eng.connect() as c:
-    r = c.execute(text(\"SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='alembic_version')\"))
-    has_mig = r.scalar()
-    if has_mig:
-        print('Already migrated.')
-    else:
-        r2 = c.execute(text(\"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'\"))
-        count = r2.scalar()
-        if count > 0:
-            print('Cleaning leftover tables...')
-            c.execute(text('DROP TABLE IF EXISTS artifacts, metrics, optimization_steps, candidate_runs, optimization_jobs, hardware_profiles, datasets, models, logs CASCADE'))
-            enums = c.execute(text(\"SELECT typname FROM pg_type WHERE typtype='e'\")).fetchall()
-            for e in enums:
-                c.execute(text(f'DROP TYPE IF EXISTS \"{e[0]}\" CASCADE'))
-            c.commit()
-            print('Cleaned.')
-    c.commit()
-"
-fi
+# Never drop tables automatically: a missing alembic_version on a populated
+# database is an operator error to surface loudly, not to "clean" by deleting data.
+alembic upgrade head
 
-alembic upgrade head || alembic stamp head
-
+if [ "${SEED_DEMO:-}" = "true" ]; then
 echo "=== AutoOpt: Seeding demo data ==="
 cd /app
 python3 -c "
@@ -55,6 +32,7 @@ with Session(engine) as s:
     else:
         print(f'Already seeded ({len(s.exec(select(Model)).all())} models)')
 "
+fi
 
 echo "=== AutoOpt: Starting API (port ${PORT:-8000}) ==="
 exec uvicorn autoopt_api.main:app --host 0.0.0.0 --port ${PORT:-8000}

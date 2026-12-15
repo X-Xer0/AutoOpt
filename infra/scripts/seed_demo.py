@@ -20,7 +20,7 @@ def main():
         existing = session.exec(
             select(Model).limit(1)
         ).first()
-        if existing and existing > 0:
+        if existing is not None:
             print("Models already seeded. Skipping.")
             return
 

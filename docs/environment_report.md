@@ -1,5 +1,9 @@
 # AutoOpt Environment Report (Phase 0)
 
+> Historical snapshot of the author's machine (2026-08-03). Not a spec:
+> versions/paths here supersede nothing — see `pyproject.toml` files and
+> `README.md` for current requirements.
+
 **Generated:** 2026-08-03
 **Host:** Arch Linux (rolling), x86_64
 

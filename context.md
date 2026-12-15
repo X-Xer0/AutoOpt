@@ -80,8 +80,6 @@ Capstone-I/                    # GitHub repo root
 │   │   ├── bootstrap_dev.sh   # Environment verification
 │   │   ├── seed_demo.py       # Seeds demo model + dataset + hardware profile
 │   │   ├── startup.sh         # Railway entrypoint (migration + seeding + uvicorn)
-│   │   └── deploy_modal.py    # Modal deployment script
-│   └── requirements-cloud.txt
 ├── .env.example               # Template for env vars (no secrets)
 ├── .env                       # REAL credentials (NEVER commit — in .gitignore)
 ├── .gitignore
@@ -115,6 +113,12 @@ Capstone-I/                    # GitHub repo root
 | GET | /jobs/{id}/recommendation | Deterministic recommendation text |
 | GET | /artifacts/download/{candidate_id} | Download exported model file |
 | GET | /candidates/{id}/manifest | Reproducibility manifest |
+| GET/DELETE | /models/{id} | Model detail / delete (409 if referenced by active job) |
+| GET | /jobs/{id}/candidates, /jobs/{id}/logs | Candidate list / job logs |
+| POST | /candidates/{id}/retry | Clone a failed candidate and re-dispatch |
+| GET | /artifacts/{id}[ /download] | Artifact metadata (no storage_path) / download |
+| POST | /hardware-profiles | Create hardware profile |
+| DELETE | /jobs/{id}, /datasets/{id} | Delete terminal job / unreferenced dataset |
 
 ---
 
@@ -164,8 +168,8 @@ class OptimizerPlugin(ABC):
 |---------|-----|---------|
 | **Vercel** | https://localhost | Frontend (React, built from GitHub push) |
 | **Railway** | https://localhost | API + auto-worker (FastAPI, Docker) |
-| **Supabase** | postgresql://...***REMOVED***.supabase.co:5432 | PostgreSQL database |
-| **Upstash** | rediss://...***REMOVED***.upstash.io:6379 | Redis (job queue, currently unused since worker runs in-process) |
+| **Supabase** | postgresql://db.<project-ref>.supabase.co:5432 | PostgreSQL database |
+| **Upstash** | rediss://<instance>.upstash.io:6379 | Redis (job queue, currently unused since worker runs in-process) |
 | **Cloudflare R2** | https://...r2.cloudflarestorage.com (bucket: autoopt-models) | Model artifact storage |
 
 ### How Railway starts
@@ -187,15 +191,18 @@ This means **no separate worker is needed** for demo-scale jobs. The Railway API
 
 ### Environment variables
 
-These are set in Railway dashboard (NOT in code):
+These are set in the Railway dashboard (NOT in code; values must never be
+committed — a previous version of this file contained live credentials,
+which must be treated as compromised and rotated):
 
 ```
-DATABASE_URL=postgresql://postgres:%40%24%24***REMOVED***@db.***REMOVED***.supabase.co:5432/postgres
-REDIS_URL=rediss://default:***REMOVED***@***REMOVED***.upstash.io:6379
-R2_ENDPOINT_URL=https://***REMOVED***.r2.cloudflarestorage.com
-R2_ACCESS_KEY=***REMOVED***
-R2_SECRET_KEY=***REMOVED***
+DATABASE_URL=postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres
+REDIS_URL=rediss://default:<password>@<instance>.upstash.io:6379
+R2_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
+R2_ACCESS_KEY=<access-key>
+R2_SECRET_KEY=<secret-key>
 R2_BUCKET=autoopt-models
+AUTOOPT_API_KEY=<shared-api-key>   # required by the API when set (X-API-Key header)
 ```
 
 These are set in Vercel dashboard:
@@ -215,8 +222,8 @@ VITE_API_URL=https://localhost/api/v1
 - ✅ Hardware auto-detection
 - ✅ Job creation with 7-candidate preview
 - ✅ Background job processing (auto, no manual worker needed)
-- ✅ All 7 optimization techniques complete: Baseline, Dynamic INT8, ONNX INT8, Distillation, Head Pruning, Distill+ONNX, Prune+ONNX
-- ✅ Real file sizes (0.3-8.1 MB) in metrics
+- ✅ All 7 preset candidates run end-to-end (failures reported honestly): Baseline, Dynamic INT8 (benchmark-only; no safe standalone export, see plugin), ONNX INT8, Distillation (real training on the job dataset), Head Pruning (structural slicing, ONNX export), Distill+ONNX, Prune+ONNX
+- ✅ Real file sizes from exported artifacts in metrics
 - ✅ Artifact export with checksums
 - ✅ Download endpoint serves model files
 - ✅ Pareto chart (Recharts scatter) on Results Comparison page
@@ -230,11 +237,11 @@ VITE_API_URL=https://localhost/api/v1
 
 ### Known limitations
 
-1. **Baseline shows 0.0 MB** — The safetensors export for baseline either captures 0 tensors or the `create_tiny_bert` model state_dict has tensors that don't pass the `hasattr(v, "cpu")` filter. Needs investigation.
+1. **Demo mode is opt-in** — `AUTOOPT_DEMO_TINY_BERT=1` benchmarks a hardcoded tiny BERT with unmeasured quality (`demo_unmeasured` metric). Default (off) loads the job's registered HF model + dataset and measures real accuracy.
 2. **ONNX quantization often fails** — `onnxruntime.quantization.quantize_dynamic` produces shape errors on some architectures. Currently falls back to raw ONNX export (smaller file, but INT8 quantization is best-effort).
 3. **All candidates in demo use `create_tiny_bert()`** — Not real models. This is by design for fast demos. To use real HF models, the worker needs to download them (slow, needs disk space).
 4. **No GPU support in deployed setup** — Railway runs CPU-only. GPU is supported in code (`torch.cuda.is_available`) but not configured.
-5. **Artifact download may fail** — The `storage_path` in `Artifact` rows is a tempfile path that gets deleted after the worker finishes. For local runs this works (temp files persist during the session), but for Railway deploys, the files are in ephemeral container storage. Need to persist to R2 instead of tempdir.
+5. **Artifact persistence** — The worker copies artifacts to local storage or R2 and records sizes/checksums from the source files. On Railway, set the R2 env vars (or a persistent volume) or artifacts live on ephemeral container disk.
 6. **Redis queue not actively used** — The auto-processing thread bypasses the RQ queue entirely. Redis is installed but the queue mechanism is dormant.
 7. **Frontend doesn't show file upload progress** — Model upload via multipart works but has no progress bar.
 
@@ -247,10 +254,10 @@ VITE_API_URL=https://localhost/api/v1
 cd Capstone-I && source .venv/bin/activate
 pytest ml-engine/tests/ -v
 
-# 13 tests: 7 unit (planner, pareto, recommendation, state machine) + 6 integration (baseline benchmark, dynamic int8)
+# ml-engine: unit (planner, plugins, security) + integration (baseline benchmark, dynamic int8); apps/api: API tests (auth, validation, upload safety, job guards)
 ```
 
-Tests are fast (<60 seconds total) and use `create_tiny_bert()` (no network downloads).
+Tests are fast and hermetic: `ml-engine/tests/conftest.py` sets `HF_HUB_OFFLINE=1` and `create_tiny_bert()` falls back to a local char tokenizer. Run: `pytest ml-engine/tests apps/api/tests -q`.
 
 CI runs on GitHub Actions (`.github/workflows/ci.yml`): ruff lint → mypy type check → pytest → frontend TypeScript check → frontend build.
 

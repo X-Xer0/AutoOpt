@@ -15,6 +15,7 @@ class OnnxInt8Plugin(OptimizerPlugin):
     def is_available(self) -> bool:
         try:
             import importlib
+
             importlib.import_module("onnx")
             importlib.import_module("onnxruntime")
             return True
@@ -22,11 +23,7 @@ class OnnxInt8Plugin(OptimizerPlugin):
             return False
 
     def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        return {
-            "model": model,
-            "tokenizer": tokenizer,
-            "config": config,
-        }
+        return {"model": model, "tokenizer": tokenizer, "config": config}
 
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         model = prepared_state["model"]
@@ -43,7 +40,8 @@ class OnnxInt8Plugin(OptimizerPlugin):
             return_tensors="pt",
         )
 
-        onnx_path = tempfile.mktemp(suffix=".onnx")
+        fd, onnx_path = tempfile.mkstemp(suffix=".onnx")
+        os.close(fd)
         try:
             torch.onnx.export(
                 model,
@@ -63,37 +61,39 @@ class OnnxInt8Plugin(OptimizerPlugin):
                 f"ONNX export failed for plugin 'onnx_int8': {exc}"
             ) from exc
 
+        quantized_path = onnx_path.replace(".onnx", "_int8.onnx")
         try:
             from onnxruntime.quantization import QuantType, quantize_dynamic
-            quantized_path = onnx_path.replace(".onnx", "_int8.onnx")
+
             quantize_dynamic(onnx_path, quantized_path, weight_type=QuantType.QInt8)
-            model._autoopt_onnx_quantized_path = quantized_path
-            if os.path.exists(onnx_path):
-                os.remove(onnx_path)
-        except Exception:  # noqa: BLE001
-            model._autoopt_onnx_quantized_path = onnx_path
-            onnx_path = ""  # don't delete
+        except Exception as exc:
+            # Never silently ship FP32 under an INT8 name.
+            for p in (onnx_path, quantized_path):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+            raise RuntimeError(
+                f"ONNX INT8 quantization failed for plugin 'onnx_int8': {exc}"
+            ) from exc
 
-        if onnx_path and os.path.exists(onnx_path) and model._autoopt_onnx_quantized_path != onnx_path:
-            os.remove(onnx_path)
-
+        model._autoopt_onnx_quantized_path = quantized_path
+        model._autoopt_onnx_raw_path = onnx_path
         return model
 
     def export(self, result: Any, output_dir: str) -> list[str]:
         os.makedirs(output_dir, exist_ok=True)
-        import shutil
-        files = []
-
         quantized = getattr(result, "_autoopt_onnx_quantized_path", None)
-        if quantized and os.path.exists(quantized):
-            dst = os.path.join(output_dir, "model_int8.onnx")
-            shutil.copy(quantized, dst)
-            files.append(dst)
+        if not quantized or not os.path.exists(quantized):
+            raise RuntimeError(
+                "onnx_int8: quantized ONNX artifact missing (execute did not "
+                "produce one); refusing to export an empty file list"
+            )
+        import shutil
 
-        return files
+        dst = os.path.join(output_dir, "model_int8.onnx")
+        shutil.copy(quantized, dst)
+        return [dst]
 
     def cleanup(self, output_dir: str) -> None:
         super().cleanup(output_dir)
-        if os.path.exists(output_dir):
-            import shutil
-            shutil.rmtree(output_dir, ignore_errors=True)

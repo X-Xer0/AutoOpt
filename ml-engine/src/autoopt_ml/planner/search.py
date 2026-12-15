@@ -1,4 +1,5 @@
-from typing import Any
+from collections.abc import Callable
+from typing import Any, cast
 
 try:
     import optuna
@@ -8,7 +9,7 @@ except ImportError:
 
 
 def run_optuna_search(
-    objective_fn: callable,
+    objective_fn: Callable[..., float],
     directions: list[str],
     n_trials: int = 10,
     timeout_seconds: int = 600,
@@ -18,7 +19,7 @@ def run_optuna_search(
         return None
 
     study = optuna.create_study(
-        directions=directions,
+        directions=cast(Any, directions),
         sampler=optuna.samplers.NSGAIISampler(seed=seed),
     )
 
@@ -39,5 +40,5 @@ def run_optuna_search(
     return {
         "pareto_front": results,
         "n_trials": len(study.trials),
-        "n_completed": len(study.trials),
+        "n_completed": len([t for t in study.trials if t.state.name == "COMPLETE"]),
     }

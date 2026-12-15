@@ -116,7 +116,7 @@ When the job finishes, click **View Results**. You'll see:
 
 - **Pareto Frontier Chart**: A scatter plot showing all candidates. Points in the lower-left corner are best (smaller AND faster). Blue points are "Pareto optimal" — meaning nothing is strictly better than them in every way.
 
-- **Comparison Table**: A sortable table with every candidate's:
+- **Comparison Table**: A table with every candidate's:
   - Size (in megabytes)
   - P95 Latency (how fast it responds, in milliseconds)
   - Throughput (how many predictions per second)
@@ -125,7 +125,7 @@ When the job finishes, click **View Results**. You'll see:
 
 ### Step 7: Download Your Optimized Model
 
-Coming soon! The artifact download will let you grab the compressed model to use in your own projects.
+On the Results page, click **Download** next to a completed candidate to grab its artifact (safetensors weights or ONNX file, depending on the technique).
 
 ---
 
@@ -177,9 +177,11 @@ Run the seed script:
 ```
 
 ### Can't connect to Redis
-The job queue requires Redis. For local development without Redis:
-- Jobs will be created but won't execute automatically
-- You can still use the UI and API
+Jobs execute through Redis/RQ when available. If Redis is unreachable and
+`AUTOOPT_API_KEY` in-process fallback is enabled (`ALLOW_INPROCESS_FALLBACK`,
+default on for local dev), the API process runs jobs on a background thread
+instead. The UI and API work either way; check the server logs to see which
+path ran.
 - Install Redis with: `sudo pacman -S redis` (Arch) or `sudo apt install redis` (Ubuntu)
 
 ---
@@ -193,6 +195,5 @@ autoopt/
 ├── apps/web/          # React frontend (TypeScript)
 ├── ml-engine/         # ML logic (model loading, plugins, planner)
 ├── infra/             # Docker configs, scripts
-├── demo/              # Demo fixtures
 └── docs/              # Documentation
 ```

@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Link, Route, Routes } from "react-router-dom";
 import Dashboard from "./pages/Dashboard";
 import NewJobWizard from "./pages/NewJobWizard";
 import JobDetails from "./pages/JobDetails";
@@ -11,21 +11,21 @@ export default function App() {
     <div className="min-h-screen">
       <nav className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-6">
-          <a href="/" className="font-bold text-lg text-indigo-600">
+          <Link to="/" className="font-bold text-lg text-indigo-600">
             AutoOpt
-          </a>
-          <a href="/" className="text-sm text-gray-600 hover:text-gray-900">
+          </Link>
+          <Link to="/" className="text-sm text-gray-600 hover:text-gray-900">
             Dashboard
-          </a>
-          <a href="/jobs/new" className="text-sm text-gray-600 hover:text-gray-900">
+          </Link>
+          <Link to="/jobs/new" className="text-sm text-gray-600 hover:text-gray-900">
             New Job
-          </a>
-          <a href="/registry" className="text-sm text-gray-600 hover:text-gray-900">
+          </Link>
+          <Link to="/registry" className="text-sm text-gray-600 hover:text-gray-900">
             Registry
-          </a>
-          <a href="/system" className="text-sm text-gray-600 hover:text-gray-900">
+          </Link>
+          <Link to="/system" className="text-sm text-gray-600 hover:text-gray-900">
             System
-          </a>
+          </Link>
         </div>
       </nav>
       <main className="max-w-7xl mx-auto px-4 py-6">
@@ -36,6 +36,7 @@ export default function App() {
           <Route path="/jobs/:id/results" element={<ResultsComparison />} />
           <Route path="/registry" element={<Registry />} />
           <Route path="/system" element={<SystemCapabilities />} />
+          <Route path="*" element={<div className="text-gray-500">Page not found. <Link to="/" className="text-indigo-600 hover:underline">Go to Dashboard</Link></div>} />
         </Routes>
       </main>
     </div>

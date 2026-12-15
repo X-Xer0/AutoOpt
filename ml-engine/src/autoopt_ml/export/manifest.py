@@ -12,13 +12,23 @@ def build_manifest(
     plugin_id: str,
     hyperparameters: dict[str, Any],
     export_format: str,
-    artifact_checksums: list[str],
+    artifact_checksums: list[str | dict[str, Any]],
     metrics: dict[str, Any],
     runtime_backend: str,
     hardware_info: dict[str, Any],
 ) -> dict[str, Any]:
+    try:
+        from importlib.metadata import version
+
+        autoopt_version = version("autoopt-ml")
+    except Exception:  # noqa: BLE001
+        autoopt_version = "0.1.0"
+    artifacts = [
+        entry if isinstance(entry, dict) else {"sha256": entry}
+        for entry in artifact_checksums
+    ]
     manifest = {
-        "autoopt_version": "0.1.0",
+        "autoopt_version": autoopt_version,
         "candidate_id": candidate_id,
         "model": {
             "hf_model_id": model_id,
@@ -35,9 +45,7 @@ def build_manifest(
             "format": export_format,
             "runtime_backend": runtime_backend,
         },
-        "artifacts": {
-            "checksums_sha256": artifact_checksums,
-        },
+        "artifacts": artifacts,
         "metrics": metrics,
         "environment": {
             "python_version": __import__("platform").python_version(),
@@ -51,7 +59,9 @@ def build_manifest(
 
 
 def save_manifest(manifest: dict[str, Any], output_path: str) -> str:
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    parent = os.path.dirname(output_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(output_path, "w") as f:
         json.dump(manifest, f, indent=2, default=str)
     return output_path

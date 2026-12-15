@@ -1,0 +1,16 @@
+.git
+.venv
+**/node_modules
+**/__pycache__
+*.pyc
+hf_cache
+artifacts
+*.db
+*.db-journal
+.env
+.env.*
+!.env.example
+.vite
+.pytest_cache
+.ruff_cache
+graphify-out

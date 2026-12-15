@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 
@@ -9,6 +10,14 @@ class MetricVector:
     p95_latency_ms: float
     peak_ram_mb: float
     throughput: float
+
+    def __post_init__(self) -> None:
+        for name in ("quality", "size_mb", "p95_latency_ms", "peak_ram_mb", "throughput"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value):
+                raise ValueError(f"MetricVector.{name} must be finite, got {value}")
+            if name != "quality" and value < 0:
+                raise ValueError(f"MetricVector.{name} must be >= 0, got {value}")
 
 
 def compute_pareto_frontier(

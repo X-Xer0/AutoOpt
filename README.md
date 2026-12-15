@@ -38,8 +38,7 @@ npm run dev --prefix apps/web                  # Frontend :5173
 
 ```bash
 docker compose up --build
-# Open http://localhost:5173
-# Click "Run Guided Demo" on the Dashboard
+# Open http://localhost:5173, seed demo data, then create a job from the wizard
 ```
 
 ## Architecture

@@ -2,7 +2,6 @@
 Phase 3 Integration Test: DynamicInt8Plugin end-to-end
 """
 
-import os
 import tempfile
 
 import torch
@@ -25,10 +24,20 @@ def test_dynamic_int8_plugin():
     assert result is not None
     assert hasattr(result, "state_dict")
 
+    # Execution really quantizes Linear layers...
+    quantized_linears = [
+        m for m in result.modules()
+        if "quant" in type(m).__name__.lower() or type(m).__name__ == "LinearPackedParams"
+    ]
+    assert quantized_linears, "expected at least one dynamically quantized Linear"
+
+    # ...but there is no safe standalone export for PyTorch dynamic INT8:
+    # export must fail loudly instead of writing pickle/FP32 artifacts.
+    import pytest
+
     with tempfile.TemporaryDirectory() as tmpdir:
-        files = plugin.export(result, tmpdir)
-        assert len(files) > 0
-        assert os.path.exists(files[0])
+        with pytest.raises(RuntimeError, match="no safe standalone export"):
+            plugin.export(result, tmpdir)
 
 
 def test_dynamic_int8_vs_baseline():

@@ -23,19 +23,11 @@ RUN pip install -e . --no-deps
 WORKDIR /app/apps/worker
 RUN pip install -e . --no-deps
 
-RUN mkdir -p /app/artifacts /app/hf_cache /app/data
+RUN mkdir -p /app/artifacts /app/hf_cache /app/data \
+    && useradd -m appuser && chown -R appuser:appuser /app
 
 ENV PYTHONUNBUFFERED=1
 
-CMD python -c "
-from autoopt_worker.orchestrator import execute_job_wrapper
-import sys, os, time
-print(f'Worker ready. Redis: {os.environ.get(\"REDIS_URL\", \"N/A\")}')
-import redis
-from rq import Worker, Queue, Connection
-conn = redis.from_url(os.environ.get('REDIS_URL', 'redis://localhost:6379/0'))
-with Connection(conn):
-    queues = [Queue('default', connection=conn)]
-    w = Worker(queues)
-    w.work()
-"
+USER appuser
+
+CMD ["python", "-m", "autoopt_worker.main"]

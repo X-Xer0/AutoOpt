@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useModels, useRegisterModel, useDatasets, useRegisterDataset, useHardwareProfiles, useCreateJob, usePreviewJob } from "../hooks/useApi";
 
@@ -31,6 +31,15 @@ export default function NewJobWizard() {
 
   const [newModelId, setNewModelId] = useState("");
   const [newDatasetId, setNewDatasetId] = useState("");
+
+  // Auto-select the auto-detected/first hardware profile so the wizard
+  // cannot dead-end when profiles exist but none is chosen yet.
+  useEffect(() => {
+    if (!hardwareId && hardware.data && hardware.data.length > 0) {
+      const preferred = hardware.data.find((h) => h.is_auto_detected) ?? hardware.data[0];
+      setHardwareId(preferred.id);
+    }
+  }, [hardware.data, hardwareId]);
 
   const handleRegisterModel = async () => {
     if (!newModelId) return;

@@ -23,6 +23,7 @@ if command -v python3 &>/dev/null; then
     echo "Path: $(which python3)"
 else
     echo "ERROR: python3 not found"
+    exit 1
 fi
 
 if command -v python3.10 &>/dev/null; then
@@ -43,6 +44,7 @@ if command -v node &>/dev/null; then
     node --version
 else
     echo "ERROR: node not found"
+    exit 1
 fi
 
 if command -v npm &>/dev/null; then

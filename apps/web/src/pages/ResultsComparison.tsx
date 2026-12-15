@@ -37,9 +37,9 @@ export default function ResultsComparison() {
     name: d.is_baseline ? "Baseline" : d.plugin_ids.join("+"),
     sizeMB: d.metric!.model_size_bytes / (1024 * 1024),
     latencyMs: d.metric!.p95_latency_ms,
-    quality: d.metric!.task_metric_value || 50,
+    quality: d.metric!.task_metric_value ?? null,
     throughput: d.metric!.throughput_samples_per_sec,
-    isPareto: paretoIds.has(d.candidate_id) ? "Pareto Optimal" : "Dominated",
+    isPareto: !pareto.isSuccess ? "Unknown" : paretoIds.has(d.candidate_id) ? "Pareto Optimal" : "Dominated",
     id: d.candidate_id,
   }));
 
@@ -109,7 +109,8 @@ export default function ResultsComparison() {
               />
               <Legend />
               <Scatter name="Pareto Optimal" data={scatterData.filter((d) => d.isPareto === "Pareto Optimal")} fill="#3B82F6" />
-              <Scatter name="Dominated" data={scatterData.filter((d) => d.isPareto !== "Pareto Optimal")} fill="#9CA3AF" />
+              <Scatter name="Dominated" data={scatterData.filter((d) => d.isPareto === "Dominated")} fill="#9CA3AF" />
+              <Scatter name="Candidates (Pareto pending)" data={scatterData.filter((d) => d.isPareto === "Unknown")} fill="#9CA3AF" />
             </ScatterChart>
           </ResponsiveContainer>
         </div>
@@ -125,6 +126,7 @@ export default function ResultsComparison() {
                 <th className="py-2 pr-3">Status</th>
                 <th className="py-2 pr-3">Size</th>
                 <th className="py-2 pr-3">P95 Latency</th>
+                <th className="py-2 pr-3">Accuracy</th>
                 <th className="py-2 pr-3">Throughput</th>
                 <th className="py-2 pr-3">Peak RAM</th>
                 <th className="py-2 pr-3">Pareto</th>
@@ -155,6 +157,9 @@ export default function ResultsComparison() {
                   </td>
                   <td className="py-2 pr-3">
                     {d.metric ? `${d.metric.p95_latency_ms.toFixed(2)} ms` : "--"}
+                  </td>
+                  <td className="py-2 pr-3">
+                    {d.metric && d.metric.task_metric_name === "accuracy" ? `${(d.metric.task_metric_value * 100).toFixed(1)}%` : "--"}
                   </td>
                   <td className="py-2 pr-3">
                     {d.metric ? `${d.metric.throughput_samples_per_sec.toFixed(1)}/s` : "--"}

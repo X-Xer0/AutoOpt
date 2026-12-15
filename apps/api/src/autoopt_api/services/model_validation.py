@@ -8,6 +8,7 @@ def register_model_from_hub(
     session: Session,
     hf_model_id: str,
     revision: str = "main",
+    owner_id: str | None = None,
 ) -> Model:
     existing = session.exec(
         select(Model).where(
@@ -20,7 +21,7 @@ def register_model_from_hub(
 
     from autoopt_ml.loading.model_loader import load_model_metadata
 
-    metadata = load_model_metadata(hf_model_id, revision=revision)
+    metadata = load_model_metadata(hf_model_id, revision=revision, load_weights=False)
 
     model = Model(
         hf_model_id=metadata.hf_model_id,
@@ -32,6 +33,7 @@ def register_model_from_hub(
         license=metadata.license,
         source=ModelSource.HF_HUB,
         status=ModelStatus.VALID,
+        owner_id=owner_id,
     )
     session.add(model)
     session.commit()

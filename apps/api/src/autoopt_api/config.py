@@ -13,6 +13,16 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:3000"
     hf_home: str = "./hf_cache"
     worker_concurrency: int = 1
+    # If set (AUTOOPT_API_KEY), every API route requires header
+    # "X-API-Key: <key>". If unset, the API runs in open dev mode -- never
+    # expose such an instance on a public network.
+    autoopt_api_key: str = ""
+    # Dev/demo fallback: when RQ enqueue fails, run the job on a daemon
+    # thread in the API process. Mutually exclusive with the RQ path.
+    allow_inprocess_fallback: bool = True
+    # Demo only: benchmark a hardcoded tiny BERT instead of the job's
+    # registered model. Off by default; jobs then load the real model.
+    demo_tiny_bert: bool = False
 
     r2_endpoint_url: str = ""
     r2_access_key: str = ""
@@ -20,8 +30,17 @@ class Settings(BaseSettings):
     r2_bucket: str = ""
 
     @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    @property
     def use_s3(self) -> bool:
-        return bool(self.r2_endpoint_url and self.r2_access_key and self.r2_bucket)
+        return bool(
+            self.r2_endpoint_url
+            and self.r2_access_key
+            and self.r2_secret_key
+            and self.r2_bucket
+        )
 
     @property
     def is_postgres(self) -> bool:

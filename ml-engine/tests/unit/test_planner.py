@@ -13,7 +13,8 @@ def test_pareto_computation():
 
     pareto = compute_pareto_frontier(candidates)
     assert "c" not in pareto
-    assert "a" in pareto or "b" in pareto
+    # Neither a nor b dominates the other (a: higher quality, b: smaller/faster).
+    assert "a" in pareto and "b" in pareto
 
 
 def test_pareto_all_equal():

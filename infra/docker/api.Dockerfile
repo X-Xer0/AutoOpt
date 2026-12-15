@@ -28,10 +28,16 @@ WORKDIR /app/apps/worker
 RUN pip install -e . --no-deps
 
 WORKDIR /app
-RUN mkdir -p /app/artifacts /app/hf_cache /app/data
+RUN mkdir -p /app/artifacts /app/hf_cache /app/data \
+    && useradd -m appuser && chown -R appuser:appuser /app
 
 ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8000
+
+USER appuser
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
 
 CMD ["/app/startup.sh"]
