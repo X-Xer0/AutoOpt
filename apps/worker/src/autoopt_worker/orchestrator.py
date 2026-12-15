@@ -232,44 +232,23 @@ def _config_from_step(step: dict, inputs: JobInputs):
 
 
 def _persist_artifacts(exported_files: list[str], job_id: str, candidate_id: str) -> list[str]:
-    """Copy exported files to persistent storage. Sizes/checksums must be
-    taken from the *source* files (S3 keys are not local paths)."""
+    """Copy exported files under ARTIFACT_STORE_PATH (local-only deployment).
+    Sizes/checksums are taken from the *source* files by the caller."""
     artifact_store_path = os.environ.get("ARTIFACT_STORE_PATH", "./artifacts")
-    s3_endpoint = os.environ.get("R2_ENDPOINT_URL", "")
-    s3_key = os.environ.get("R2_ACCESS_KEY", "")
-    s3_secret = os.environ.get("R2_SECRET_KEY", "")
-    s3_bucket = os.environ.get("R2_BUCKET", "autoopt-models")
-    use_s3 = bool(s3_endpoint and s3_key and s3_secret and s3_bucket)
-
     persistent: list[str] = []
     for fpath in exported_files:
         if not os.path.exists(fpath):
             continue
         rel = Path(fpath)
-        # Preserve step subdir to avoid basename collisions across steps.
         key_parts = ["jobs", job_id, candidate_id]
         parent = rel.parent.name
         if parent and parent != candidate_id:
             key_parts.append(parent)
         key_parts.append(rel.name)
-        key = "/".join(key_parts)
-
-        if use_s3:
-            import boto3
-
-            client = boto3.client(
-                "s3",
-                endpoint_url=s3_endpoint,
-                aws_access_key_id=s3_key,
-                aws_secret_access_key=s3_secret,
-            )
-            client.upload_file(fpath, s3_bucket, key)
-            persistent.append(key)
-        else:
-            dest = Path(artifact_store_path) / Path(key)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(fpath, dest)
-            persistent.append(str(dest))
+        dest = Path(artifact_store_path) / Path(*key_parts)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(fpath, dest)
+        persistent.append(str(dest))
     return persistent
 
 

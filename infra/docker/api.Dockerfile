@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
 RUN pip install --no-cache-dir \
     transformers==5.14.1 datasets evaluate safetensors optimum onnxruntime==1.28.0 optuna psutil \
     fastapi "uvicorn[standard]" pydantic-settings sqlmodel alembic redis rq \
-    psycopg2-binary python-multipart boto3 onnx==1.22.0 onnxscript==0.7.1
+    psycopg2-binary python-multipart onnx==1.22.0 onnxscript==0.7.1
 
 COPY ml-engine/ ml-engine/
 COPY apps/api/ apps/api/

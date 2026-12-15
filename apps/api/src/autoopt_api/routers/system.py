@@ -10,7 +10,6 @@ from pathlib import Path
 import anyio
 from autoopt_ml.benchmark.system_probe import probe_system
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
@@ -376,40 +375,18 @@ async def upload_model(
             if len(tok_bytes) > 10 * 1024 * 1024:
                 raise HTTPException(status_code=400, detail="tokenizer.json exceeds 10MB limit")
 
-        if settings.use_s3:
-            from autoopt_ml.export.artifact_store import ArtifactStore, S3Backend
-
-            store = ArtifactStore(
-                S3Backend(
-                    endpoint_url=settings.r2_endpoint_url,
-                    access_key=settings.r2_access_key,
-                    secret_key=settings.r2_secret_key,
-                    bucket=settings.r2_bucket,
-                )
-            )
-            store.store(weights_path, f"uploads/{model_id}/{model_id}.safetensors")
-            for fname, data in (("config.json", cfg_bytes), ("tokenizer.json", tok_bytes)):
-                if data:
-                    with tempfile.NamedTemporaryFile(
-                        suffix=".json", delete=False
-                    ) as tmp:
-                        tmp.write(data)
-                        tmp_paths.append(tmp.name)
-                        side_path = tmp.name
-                    store.store(side_path, f"uploads/{model_id}/{fname}")
-        else:
-            base = Path(settings.artifact_store_path).resolve()
-            upload_dir = (base / "uploads" / model_id).resolve()
-            if not upload_dir.is_relative_to(base):
-                raise HTTPException(status_code=400, detail="Invalid upload path")
-            upload_dir.mkdir(parents=True, exist_ok=True)
-            dest = upload_dir / f"{model_id}.safetensors"
-            os.replace(weights_path, dest)
-            tmp_paths.remove(weights_path)
-            if cfg_bytes:
-                (upload_dir / "config.json").write_bytes(cfg_bytes)
-            if tok_bytes:
-                (upload_dir / "tokenizer.json").write_bytes(tok_bytes)
+        base = Path(settings.artifact_store_path).resolve()
+        upload_dir = (base / "uploads" / model_id).resolve()
+        if not upload_dir.is_relative_to(base):
+            raise HTTPException(status_code=400, detail="Invalid upload path")
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        dest = upload_dir / f"{model_id}.safetensors"
+        os.replace(weights_path, dest)
+        tmp_paths.remove(weights_path)
+        if cfg_bytes:
+            (upload_dir / "config.json").write_bytes(cfg_bytes)
+        if tok_bytes:
+            (upload_dir / "tokenizer.json").write_bytes(tok_bytes)
     finally:
         for p in tmp_paths:
             try:
@@ -735,7 +712,7 @@ async def delete_job(
     ).all()
     for c in candidates:
         for art in db.exec(select(Artifact).where(Artifact.candidate_id == c.id)).all():
-            if not settings.use_s3 and art.storage_path:
+            if art.storage_path:
                 try:
                     Path(art.storage_path).unlink(missing_ok=True)
                 except OSError:
@@ -937,19 +914,6 @@ def _local_artifact_path(storage_path: str) -> Path:
     return p
 
 
-def _s3_store():
-    from autoopt_ml.export.artifact_store import ArtifactStore, S3Backend
-
-    return ArtifactStore(
-        S3Backend(
-            endpoint_url=settings.r2_endpoint_url,
-            access_key=settings.r2_access_key,
-            secret_key=settings.r2_secret_key,
-            bucket=settings.r2_bucket,
-        )
-    )
-
-
 @router.get("/artifacts/{artifact_id}")
 async def get_artifact(
     artifact_id: str,
@@ -969,10 +933,6 @@ async def download_artifact(
     user: str = Depends(get_current_user),
 ):
     a = _artifact_or_404(db, artifact_id, user)
-    if settings.use_s3:
-        if not a.storage_path.startswith(("jobs/", "uploads/")):
-            raise HTTPException(status_code=404, detail="Artifact not found")
-        return RedirectResponse(url=_s3_store().download_url(a.storage_path))
     from fastapi.responses import FileResponse
 
     p = _local_artifact_path(a.storage_path)
@@ -996,10 +956,6 @@ async def download_candidate_artifact(
     if not artifact:
         raise HTTPException(status_code=404, detail="No downloadable artifact found for this candidate")  # noqa: E501
 
-    if settings.use_s3:
-        if not artifact.storage_path.startswith(("jobs/", "uploads/")):
-            raise HTTPException(status_code=404, detail="Artifact not found")
-        return RedirectResponse(url=_s3_store().download_url(artifact.storage_path))
     from fastapi.responses import FileResponse
 
     p = _local_artifact_path(artifact.storage_path)

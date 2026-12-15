@@ -1,9 +1,0 @@
-{
-  "buildCommand": "cd apps/web && npm run build",
-  "outputDirectory": "apps/web/dist",
-  "framework": "vite",
-  "installCommand": "cd apps/web && npm ci",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}

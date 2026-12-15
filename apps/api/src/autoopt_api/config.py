@@ -24,32 +24,13 @@ class Settings(BaseSettings):
     # registered model. Off by default; jobs then load the real model.
     demo_tiny_bert: bool = False
 
-    r2_endpoint_url: str = ""
-    r2_access_key: str = ""
-    r2_secret_key: str = ""
-    r2_bucket: str = ""
-
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
-
-    @property
-    def use_s3(self) -> bool:
-        return bool(
-            self.r2_endpoint_url
-            and self.r2_access_key
-            and self.r2_secret_key
-            and self.r2_bucket
-        )
-
-    @property
-    def is_postgres(self) -> bool:
-        return self.database_url.startswith("postgresql")
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 
 settings = Settings()
 os.makedirs(settings.hf_home, exist_ok=True)
-if not settings.use_s3:
-    os.makedirs(settings.artifact_store_path, exist_ok=True)
+os.makedirs(settings.artifact_store_path, exist_ok=True)

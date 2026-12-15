@@ -1,9 +1,7 @@
-"""ArtifactStore - local filesystem + S3/R2 cloud backends."""
+"""Artifact storage - local filesystem only (local-host deployment)."""
 
-import io
 import os
 import shutil
-import threading
 from pathlib import Path
 from typing import Protocol
 
@@ -71,99 +69,3 @@ class LocalFSBackend:
         return key
 
 
-class S3Backend:
-    def __init__(
-        self,
-        endpoint_url: str,
-        access_key: str,
-        secret_key: str,
-        bucket: str,
-        region: str = "auto",
-    ):
-        self.endpoint_url = endpoint_url
-        self.access_key = access_key
-        self.secret_key = secret_key
-        self.bucket = bucket
-        self.region = region
-        self._client = None
-        self._lock = threading.Lock()
-
-    @property
-    def client(self):
-        if self._client is None:
-            with self._lock:
-                if self._client is None:
-                    import boto3
-
-                    self._client = boto3.client(
-                        "s3",
-                        endpoint_url=self.endpoint_url,
-                        aws_access_key_id=self.access_key,
-                        aws_secret_access_key=self.secret_key,
-                        region_name=self.region,
-                    )
-        return self._client
-
-    def store(self, source_path: str, destination_key: str) -> str:
-        if os.path.isdir(source_path):
-            for root, _, files in os.walk(source_path):
-                for fname in files:
-                    fpath = os.path.join(root, fname)
-                    rel = Path(os.path.relpath(fpath, source_path)).as_posix()
-                    self.client.upload_file(
-                        fpath, self.bucket, f"{destination_key}/{rel}"
-                    )
-        else:
-            self.client.upload_file(source_path, self.bucket, destination_key)
-        return f"s3://{self.bucket}/{destination_key}"
-
-    def retrieve_path(self, key: str) -> str:
-        import tempfile
-        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.basename(key)) as tmp:
-            self.client.download_file(self.bucket, key, tmp.name)
-            return tmp.name
-
-    def retrieve_bytes(self, key: str) -> bytes:
-        buf = io.BytesIO()
-        self.client.download_fileobj(self.bucket, key, buf)
-        return buf.getvalue()
-
-    def delete(self, key: str) -> None:
-        self.client.delete_object(Bucket=self.bucket, Key=key)
-
-    def exists(self, key: str) -> bool:
-        try:
-            self.client.head_object(Bucket=self.bucket, Key=key)
-            return True
-        except Exception:  # noqa: BLE001
-            return False
-
-    def generate_download_url(self, key: str, expires_in: int = 3600) -> str:
-        return self.client.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": self.bucket, "Key": key},
-            ExpiresIn=expires_in,
-        )
-
-
-class ArtifactStore:
-    def __init__(self, backend: ArtifactBackend):
-        self.backend = backend
-
-    def store(self, source_path: str, destination_key: str) -> str:
-        return self.backend.store(source_path, destination_key)
-
-    def get_path(self, key: str) -> str:
-        return self.backend.retrieve_path(key)
-
-    def get_bytes(self, key: str) -> bytes:
-        return self.backend.retrieve_bytes(key)
-
-    def delete(self, key: str) -> None:
-        self.backend.delete(key)
-
-    def exists(self, key: str) -> bool:
-        return self.backend.exists(key)
-
-    def download_url(self, key: str, expires_in: int = 3600) -> str:
-        return self.backend.generate_download_url(key, expires_in)

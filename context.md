@@ -20,11 +20,11 @@ AutoOpt is a **4th-year B.Tech CS capstone project** — a web platform that tak
 |-------|-----------|
 | Frontend | React 19 + TypeScript + Vite 7 + Tailwind 4 + Recharts |
 | Backend API | FastAPI (Python 3.11+) |
-| Database | PostgreSQL (Supabase cloud) |
-| Queue | Redis (Upstash cloud) |
+| Database | SQLite (local file) |
+| Queue | Redis (local, optional; in-process fallback) |
 | ML Engine | PyTorch, Transformers, ONNX Runtime, Optuna |
-| Deployment | Railway (API), Vercel (frontend) |
-| Storage | Cloudflare R2 (S3-compatible) |
+| Deployment | Local host only (venv or Docker Compose) |
+| Storage | Local filesystem (`ARTIFACT_STORE_PATH`) |
 
 ---
 
@@ -56,7 +56,7 @@ Capstone-I/                    # GitHub repo root
 │       │   ├── hooks/useApi.ts # TanStack Query hooks
 │       │   └── pages/         # 6 pages: Dashboard, NewJobWizard, JobDetails, ResultsComparison, Registry, SystemCapabilities
 │       ├── vite.config.ts     # Dev proxy /api → localhost:8000
-│       ├── .env.production    # VITE_API_URL for Vercel builds
+│       ├── .env.production.example # VITE_API_URL template (local builds)
 │       └── package.json
 ├── ml-engine/                 # Framework-agnostic ML logic
 │   └── src/autoopt_ml/
@@ -79,12 +79,10 @@ Capstone-I/                    # GitHub repo root
 │   ├── scripts/
 │   │   ├── bootstrap_dev.sh   # Environment verification
 │   │   ├── seed_demo.py       # Seeds demo model + dataset + hardware profile
-│   │   ├── startup.sh         # Railway entrypoint (migration + seeding + uvicorn)
+│   │   ├── startup.sh         # Docker entrypoint (migrations + optional SEED_DEMO + uvicorn)
 ├── .env.example               # Template for env vars (no secrets)
 ├── .env                       # REAL credentials (NEVER commit — in .gitignore)
 ├── .gitignore
-├── vercel.json                # Vercel build config (framework: vite, output: apps/web/dist)
-├── railway.json               # Railway service config
 ├── docker-compose.yml
 └── GUIDE.md                   # User guide (kid-friendly)
 ```
@@ -122,7 +120,7 @@ Capstone-I/                    # GitHub repo root
 
 ---
 
-## 5. Database Schema (PostgreSQL on Supabase)
+## 5. Database Schema (SQLite, local)
 
 9 tables, all with UUID PKs, created_at/updated_at, nullable owner_id (for future auth):
 
@@ -160,56 +158,54 @@ class OptimizerPlugin(ABC):
 
 ---
 
-## 7. Cloud Deployment
+## 7. Local Deployment
 
-### Current active services
+AutoOpt is a **local-host project**: no cloud services, no hosted database,
+no external artifact storage. Everything runs on the developer's machine.
 
-| Service | URL | Purpose |
+### Services (all local)
+
+| Service | How | Purpose |
 |---------|-----|---------|
-| **Vercel** | https://localhost | Frontend (React, built from GitHub push) |
-| **Railway** | https://localhost | API + auto-worker (FastAPI, Docker) |
-| **Supabase** | postgresql://db.<project-ref>.supabase.co:5432 | PostgreSQL database |
-| **Upstash** | rediss://<instance>.upstash.io:6379 | Redis (job queue, currently unused since worker runs in-process) |
-| **Cloudflare R2** | https://...r2.cloudflarestorage.com (bucket: autoopt-models) | Model artifact storage |
+| Frontend | Vite dev server (`:5173`) or nginx in Docker | React UI |
+| API | uvicorn (`:8000`) | FastAPI backend |
+| Worker | RQ worker process, or in-process thread fallback | Job execution |
+| Database | SQLite file (`DATABASE_URL=sqlite:///./autoopt_dev.db`) | All app data |
+| Queue | Local Redis (`redis://localhost:6379/0`), optional | RQ job queue |
+| Artifacts | Local filesystem (`./artifacts`) | Exported model files |
+| HF cache | Local filesystem (`./hf_cache`) | Downloaded models/datasets |
 
-### How Railway starts
+### How the API container starts (Docker)
 
 `infra/scripts/startup.sh` runs in sequence:
-1. Check if DB has leftover tables from a failed deploy → clean them
-2. Run `alembic upgrade head` (reads DATABASE_URL from env)
-3. Seed demo data (model + dataset + hardware profile) if empty
-4. Start uvicorn on `$PORT` (Railway assigns this dynamically)
+1. `alembic upgrade head` (reads `DATABASE_URL` from env; fails loudly on error)
+2. Seed demo data **only if** `SEED_DEMO=true`
+3. Start uvicorn on `$PORT` (default 8000)
 
 ### How jobs auto-process
 
-In `system.py`, after creating a job:
-```python
-threading.Thread(target=_process_job_background, args=(job.id, settings.database_url), daemon=True).start()
-```
-
-This means **no separate worker is needed** for demo-scale jobs. The Railway API container processes jobs in a background thread. Jobs take ~60-90 seconds for 7 candidates (ultra-tiny mode: 2-layer BERT, 32 tokens, 3 warmup + 10 timed reps).
+`POST /jobs` enqueues to RQ when Redis is reachable. If enqueue fails and
+`ALLOW_INPROCESS_FALLBACK` is enabled (default), the API process runs the job
+on a background thread instead. The worker loads the job's registered HF
+model + dataset from the local HF cache / Hub, benchmarks each candidate,
+measures accuracy on the eval split, and writes artifacts under
+`ARTIFACT_STORE_PATH`. Set `AUTOOPT_DEMO_TINY_BERT=true` only for fast demos
+with unmeasured quality (`demo_unmeasured` metric).
 
 ### Environment variables
 
-These are set in the Railway dashboard (NOT in code; values must never be
-committed — a previous version of this file contained live credentials,
-which must be treated as compromised and rotated):
+Copy `.env.example` to `.env` (gitignored). Local defaults need no secrets:
 
 ```
-DATABASE_URL=postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres
-REDIS_URL=rediss://default:<password>@<instance>.upstash.io:6379
-R2_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
-R2_ACCESS_KEY=<access-key>
-R2_SECRET_KEY=<secret-key>
-R2_BUCKET=autoopt-models
-AUTOOPT_API_KEY=<shared-api-key>   # required by the API when set (X-API-Key header)
+DATABASE_URL=sqlite:///./autoopt_dev.db
+REDIS_URL=redis://localhost:6379/0
+ARTIFACT_STORE_PATH=./artifacts
+CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+AUTOOPT_API_KEY=            # optional; leave empty for open local dev mode
 ```
 
-These are set in Vercel dashboard:
-
-```
-VITE_API_URL=https://localhost/api/v1
-```
+The frontend talks to the API same-origin (`/api/v1`) via the Vite dev proxy
+or the Docker nginx proxy; set `VITE_API_URL` only for split local setups.
 
 ---
 
@@ -229,7 +225,7 @@ VITE_API_URL=https://localhost/api/v1
 - ✅ Pareto chart (Recharts scatter) on Results Comparison page
 - ✅ Comparison table with metrics
 - ✅ Dashboard with live job status
-- ✅ Vercel → Railway API communication
+- ✅ Local frontend → API communication (Vite proxy / nginx)
 - ✅ 13/13 unit + integration tests pass
 - ✅ Ruff lint: 0 errors
 - ✅ TypeScript: clean
@@ -240,8 +236,8 @@ VITE_API_URL=https://localhost/api/v1
 1. **Demo mode is opt-in** — `AUTOOPT_DEMO_TINY_BERT=1` benchmarks a hardcoded tiny BERT with unmeasured quality (`demo_unmeasured` metric). Default (off) loads the job's registered HF model + dataset and measures real accuracy.
 2. **ONNX quantization often fails** — `onnxruntime.quantization.quantize_dynamic` produces shape errors on some architectures. Currently falls back to raw ONNX export (smaller file, but INT8 quantization is best-effort).
 3. **All candidates in demo use `create_tiny_bert()`** — Not real models. This is by design for fast demos. To use real HF models, the worker needs to download them (slow, needs disk space).
-4. **No GPU support in deployed setup** — Railway runs CPU-only. GPU is supported in code (`torch.cuda.is_available`) but not configured.
-5. **Artifact persistence** — The worker copies artifacts to local storage or R2 and records sizes/checksums from the source files. On Railway, set the R2 env vars (or a persistent volume) or artifacts live on ephemeral container disk.
+4. **No GPU support by default** — jobs run on CPU. GPU is detected in code (`torch.cuda.is_available`) but benchmarking forces CPU.
+5. **Artifact persistence** — The worker copies artifacts under `ARTIFACT_STORE_PATH` with sizes/checksums taken from the source files.
 6. **Redis queue not actively used** — The auto-processing thread bypasses the RQ queue entirely. Redis is installed but the queue mechanism is dormant.
 7. **Frontend doesn't show file upload progress** — Model upload via multipart works but has no progress bar.
 
@@ -289,7 +285,7 @@ python -c "from autoopt_worker.orchestrator import execute_job_wrapper; execute_
 
 - **Remote:** `git@github.com:X-Xer0/Capstone-I.git` (SSH)
 - **Branch:** `main`
-- **Push triggers:** Vercel auto-deploys frontend, Railway auto-deploys backend
+- **Deployment:** local only — `docker compose up --build` or the venv quick-start in README.md
 - **Don't commit:** `.env` (filtered by `.gitignore`), `node_modules/`, `__pycache__/`, `.venv/`, `artifacts/`, `hf_cache/`, `*.db`
 
 ---
