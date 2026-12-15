@@ -5,9 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export DATABASE_URL="${DATABASE_URL:-sqlite:///./autoopt_dev.db}"
-export HF_HOME="${HF_HOME:-./hf_cache}"
-export ARTIFACT_STORE_PATH="${ARTIFACT_STORE_PATH:-./artifacts}"
+# Absolute paths: relative sqlite/artifacts paths would resolve differently
+# in apps/api (alembic) vs repo root (api/worker).
+export DATABASE_URL="${DATABASE_URL:-sqlite:///$PWD/autoopt_dev.db}"
+export HF_HOME="${HF_HOME:-$PWD/hf_cache}"
+export ARTIFACT_STORE_PATH="${ARTIFACT_STORE_PATH:-$PWD/artifacts}"
+API_PORT="${API_PORT:-8000}"
+export AUTOOPT_API_TARGET="http://localhost:${API_PORT}"
 PY="${PYTHON:-python3}"
 
 "$PY" -c "import autoopt_api, autoopt_ml" 2>/dev/null || {
@@ -28,8 +32,8 @@ echo "=== AutoOpt: seeding demo data (if empty) ==="
 cleanup() { kill $(jobs -p) 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-echo "=== AutoOpt: API on http://localhost:8000 ==="
-"$PY" -m uvicorn autoopt_api.main:app --host 127.0.0.1 --port 8000 &
+echo "=== AutoOpt: API on http://localhost:${API_PORT} ==="
+"$PY" -m uvicorn autoopt_api.main:app --host 127.0.0.1 --port "${API_PORT}" &
 
 echo "=== AutoOpt: frontend on http://localhost:5173 ==="
 (cd apps/web && npm run dev) &
