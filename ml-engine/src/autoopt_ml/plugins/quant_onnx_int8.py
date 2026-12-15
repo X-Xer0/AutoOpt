@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from .base import OptimizerPlugin, PluginConfig
+from .base import OptimizerPlugin
 
 
 class OnnxInt8Plugin(OptimizerPlugin):
@@ -21,9 +21,6 @@ class OnnxInt8Plugin(OptimizerPlugin):
             return True
         except ImportError:
             return False
-
-    def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        return {"model": model, "tokenizer": tokenizer, "config": config}
 
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         model = prepared_state["model"]

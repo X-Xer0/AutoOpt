@@ -43,12 +43,3 @@ def _touch_updated_at(session, _flush_context, _instances):  # noqa: ANN001, ANN
         table = getattr(obj, "__table__", None)
         if table is not None and "updated_at" in table.columns:
             setattr(obj, "updated_at", now)
-
-
-def init_db():
-    pass
-
-
-def get_session():
-    with Session(engine) as session:
-        yield session

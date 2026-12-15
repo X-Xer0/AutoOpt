@@ -10,9 +10,5 @@ def sha256_file(filepath: str) -> str:
     return hasher.hexdigest()
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def get_file_size(filepath: str) -> int:
     return os.path.getsize(filepath)

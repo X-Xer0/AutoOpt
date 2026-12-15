@@ -57,9 +57,8 @@ class OptimizerPlugin(ABC):
     def is_available(self) -> bool:
         return True
 
-    @abstractmethod
     def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        ...
+        return {"model": model, "tokenizer": tokenizer, "config": config}
 
     @abstractmethod
     def execute(self, prepared_state: dict[str, Any]) -> Any:

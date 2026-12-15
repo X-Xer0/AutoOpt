@@ -2,16 +2,13 @@ from typing import Any
 
 import torch
 
-from .base import OptimizerPlugin, PluginConfig
+from .base import OptimizerPlugin
 
 
 class DynamicInt8Plugin(OptimizerPlugin):
     plugin_id = "dynamic_int8"
     plugin_name = "Dynamic INT8 Quantization (PyTorch)"
     description = "Post-training dynamic quantization to INT8 (CPU only)"
-
-    def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        return {"model": model, "tokenizer": tokenizer, "config": config}
 
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         model = prepared_state["model"]

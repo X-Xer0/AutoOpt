@@ -1,7 +1,6 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .db import init_db
 from .deps import get_current_user
 from .routers.system import router as api_router
 
@@ -31,7 +30,6 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     def on_startup():
-        init_db()
         _ensure_hardware_profile_safe()
 
     return app

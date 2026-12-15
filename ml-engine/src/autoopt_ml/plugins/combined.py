@@ -12,9 +12,6 @@ class CombinedPipelinePlugin(OptimizerPlugin):
     def __init__(self, sub_plugins: list[OptimizerPlugin] | None = None):
         self.sub_plugins = sub_plugins or []
 
-    def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        return {"model": model, "tokenizer": tokenizer, "config": config}
-
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         if not self.sub_plugins:
             raise RuntimeError(

@@ -9,12 +9,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 def main():
     print("Seeding demo data for AutoOpt...")
 
-    from sqlmodel import Session, select, text
-    from autoopt_api.db import engine, init_db
+    from sqlmodel import Session, select
+    from autoopt_api.db import engine
     from autoopt_api.models.model import Model, Dataset, HardwareProfile
     from autoopt_api.models.model import ModelStatus, DatasetStatus, ModelSource, DatasetSource
-
-    init_db()
 
     with Session(engine) as session:
         existing = session.exec(

@@ -51,9 +51,6 @@ class AttentionHeadPruningPlugin(OptimizerPlugin):
     plugin_name = "Attention Head Pruning"
     description = "Structurally prune least-important attention heads"
 
-    def prepare(self, model: Any, tokenizer: Any, config: PluginConfig) -> dict[str, Any]:
-        return {"model": model, "tokenizer": tokenizer, "config": config}
-
     def execute(self, prepared_state: dict[str, Any]) -> Any:
         model = prepared_state["model"]
         tokenizer = prepared_state["tokenizer"]

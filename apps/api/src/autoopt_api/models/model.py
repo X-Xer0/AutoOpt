@@ -194,18 +194,6 @@ class CandidateRun(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class OptimizationStep(SQLModel, table=True):
-    __tablename__ = "optimization_steps"
-
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
-    candidate_id: str = Field(foreign_key="candidate_runs.id")
-    step_name: str = Field(default="")
-    sequence_index: int = Field(default=0)
-    progress_pct: float | None = Field(default=None)
-    message: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-
-
 class Metric(SQLModel, table=True):
     __tablename__ = "metrics"
 
