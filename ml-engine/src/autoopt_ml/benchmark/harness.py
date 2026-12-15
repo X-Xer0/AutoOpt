@@ -53,13 +53,20 @@ def run_benchmark(
     if timed_repetitions < 1:
         raise ValueError("timed_repetitions must be >= 1")
 
-    device = torch.device("cpu")
+    # Self-hosted: use the local GPU when present, CPU otherwise.
+    use_cuda = torch.cuda.is_available()
+    device = torch.device("cuda" if use_cuda else "cpu")
     model.to(device)
     model.eval()
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
 
+    def _sync() -> None:
+        if use_cuda:
+            torch.cuda.synchronize()
+
     result = BenchmarkResult()
+    result.runtime_backend = "torch-cuda" if use_cuda else "torch-cpu"
     params = list(model.parameters())
     result.total_params = sum(p.numel() for p in params)
     # Actual stored bytes per dtype (INT8 params count 1 byte, FP32 count 4,
@@ -115,9 +122,11 @@ def run_benchmark(
 
         timings: list[float] = []
         for _ in range(timed_repetitions):
+            _sync()
             t0 = time.perf_counter()
             with torch.no_grad():
                 _ = model(batch_input_ids, attention_mask=batch_attention_mask)
+            _sync()
             timings.append((time.perf_counter() - t0) * 1000)
             peak_ram = max(peak_ram, process.memory_info().rss)
 
