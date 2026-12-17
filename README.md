@@ -1,55 +1,66 @@
-# AutoOpt — Constraint-Driven Automated Model Compression and Optimization Platform
+<h1 align="center">AutoOpt</h1>
 
-AutoOpt is a locally-runnable web platform that takes a Hugging Face sequence-classification model, a text-classification dataset, a target hardware profile, and a set of constraints/objectives, and determines which compression pipeline to use through automated benchmarking and Pareto analysis.
+<p align="center">A local web platform that tries model compression methods and compares them for a given model, dataset, and set of constraints.</p>
 
-## Quick Start
+---
 
-### Prerequisites
-- Python 3.11+
-- Node.js 20+
-- (Optional) Docker + Docker Compose for the demo mode
+[Quick start](#quick-start) · [What it does](#what-it-does) · [Project layout](#project-layout) · [License](#license)
 
-### Local Development
+---
 
-```bash
-# 1. Clone and set up environment
-git clone <repo-url> && cd autoopt
-./infra/scripts/bootstrap_dev.sh
+AutoOpt takes a Hugging Face sequence-classification model, a text
+classification dataset, a target hardware profile, and your constraints and
+objectives, then benchmarks compression options and compares the results so
+you can pick a pipeline with real numbers behind it. It is for people who
+want a smaller or faster text-classification model and a way to compare
+options locally, instead of guessing.
 
-# 2. Set up Python virtual environment
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ml-engine -e apps/api -e apps/worker
+## Quick start
 
-# 3. Set up database (SQLite for dev)
-cd apps/api && alembic upgrade head && cd ../..
-
-# 4. Install frontend dependencies
-cd apps/web && npm install && cd ../..
-
-# 5. Start services (3 terminals)
-uvicorn autoopt_api.main:app --reload          # API server :8000
-npm run dev --prefix apps/web                  # Frontend :5173
-
-# Note: Worker requires Redis (install separately or use Docker)
-```
-
-### Docker Demo Mode
+With Docker installed, build and start all services (web, API, worker, and
+Redis) from the `docker-compose.yml` in this repo:
 
 ```bash
 docker compose up --build
-# Open http://localhost:5173, seed demo data, then create a job from the wizard
 ```
 
-## Architecture
+Then open `http://localhost:5173`. The API runs on port 8000.
 
-- `ml-engine/` — Framework-agnostic ML/optimization logic
-- `apps/api/` — FastAPI backend (REST API)
-- `apps/worker/` — RQ worker (job execution engine)
-- `apps/web/` — React + TypeScript frontend
-- `infra/` — Docker configs, deployment scripts
-- `docs/` — Full documentation set
+Gotcha: without Docker, use the local setup instead — Python 3.11 or newer
+and Node.js 20 or newer, the packages in `ml-engine/pyproject.toml`,
+`apps/api/pyproject.toml`, and `apps/worker/pyproject.toml`, plus
+`npm install` in `apps/web`. `./run_local.sh` then starts the API and
+frontend; [GUIDE.md](GUIDE.md) walks through every step.
+
+## What it does
+
+- [apps/web](apps/web): the React and TypeScript web interface (`npm run dev`
+  runs Vite; `npm run build` typechecks and builds).
+- [apps/api](apps/api): the FastAPI backend (`autoopt_api.main:app`, served
+  with uvicorn on port 8000).
+- [apps/worker](apps/worker): the job worker that runs compression jobs.
+- [ml-engine](ml-engine): the model compression and optimization logic,
+  separate from the web app and API.
+- [infra](infra): Docker files under `infra/docker/` and helper scripts
+  under `infra/scripts/`, including the demo seed script.
+
+[GUIDE.md](GUIDE.md) is the user guide, from installing to creating a job
+and reading the results. [docs/environment_report.md](docs/environment_report.md)
+records the development environment.
+
+## Project layout
+
+```
+AutoOpt/
+├── apps/web/       # React frontend
+├── apps/api/       # FastAPI backend
+├── apps/worker/    # background job worker
+├── ml-engine/      # compression and optimization logic
+├── infra/          # Docker files and helper scripts
+├── docs/           # project notes
+└── docker-compose.yml  # all services in Docker
+```
 
 ## License
 
-MIT
+MIT License. See [LICENSE](LICENSE) for the full text.
